@@ -1,0 +1,54 @@
+name: idealab-local
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: idealab
+      POSTGRES_DB: idealab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node scripts/init.ts}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U idealab -d idealab"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    image: idealab-app:1.6.0
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://idealab:${POSTGRES_PASSWORD}@db:5432/idealab
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:?Run node scripts/init.ts}
+      PUBLIC_URL: http://127.0.0.1:${SITE_PORT:-4321}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-10}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-4310}:4310"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4310/api/session').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+  site:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    user: node
+    working_dir: /app
+    command: ["node","server/site.ts"]
+    ports:
+      - "127.0.0.1:${SITE_PORT:-4321}:4321"
+    volumes:
+      - ./data/site:/app/data/site:ro
+      - ./server/site.ts:/app/server/site.ts:ro
+volumes:
+  postgres:
+

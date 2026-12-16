@@ -1,0 +1,303 @@
+/* Private workspace */
+.il {
+  --base: #fbfaf8;
+  --ink: #1d1e1c;
+  --shade: #ffffff;
+  --rule: #e5e4df;
+  --low: #70716d;
+  --accent: #b53b14;
+  --edge: clamp(18px, 5vw, 64px);
+  color-scheme: light;
+  background: var(--base);
+  color: var(--ink);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: 64px;
+  font: 15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+.il *, .il *::before, .il *::after { box-sizing: border-box }
+.il :is(h1,h2,h3,p,ul,ol,li,form,fieldset) { margin: 0; padding: 0; border: 0 }
+.il :is(ul,ol) { list-style: none }
+.il :is(button,input,textarea,select) { font: inherit; color: inherit; min-width: 0; margin: 0 }
+.il :where(img,svg) { display: block; flex: none }
+.il :is(a,button) { color: inherit; text-decoration: none; transition: background .15s, color .15s, border-color .15s }
+.il button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px;
+  border: 0; padding: 0; background: none; cursor: pointer; white-space: nowrap;
+}
+.il :is(button,input):disabled { opacity: .6; cursor: default }
+.il :is(button,a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px }
+.il input::placeholder,.il textarea::placeholder { color: #81817c; opacity: 1 }
+.il a:hover,.il button:hover:not(:disabled) { color: var(--accent) }
+.il h1 { font-size: clamp(27px,3vw,36px); font-weight: 650; letter-spacing: .02em; line-height: 1.36 }
+.il h2 { font-size: 19px; font-weight: 600; line-height: 1.45 }
+.il h3 { font-size: 17px; font-weight: 600; line-height: 1.6 }
+.il .il-wrap { width: min(calc(100% - var(--edge) * 2),1120px); margin-inline: auto }
+.il .il-btn {
+  min-height: 42px; padding: 9px 17px; border-radius: 9px;
+  border: 1px solid #dadad6; background: var(--shade); color: var(--ink); font-weight: 500; font-size: 14px
+}
+.il .il-btn:hover:not(:disabled) { background: #f7f7f3; border-color: #aaa9a2 }
+.il .il-primary { color: #ffffff; background: var(--accent); border-color: transparent; font-weight: 600 }
+.il .il-primary:hover:not(:disabled) { color: #ffffff; background: #343532; border-color: transparent }
+.il .il-link,.il .il-icon { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; color: #4d4f4a; font-size: 14px }
+.il .il-icon { width: 36px; min-height: 36px; border-radius: 50%; flex-shrink: 0 }
+.il .il-icon:hover { background: var(--rule) }
+
+.il-head { position: relative; z-index: 2; border-bottom: 1px solid var(--rule); background: #fbfaf8 }
+.il-headbar,.il .il-brand,.il-private,.il-gallery,.il-account span { display: flex; align-items: center }
+.il-headbar { min-height: 72px; gap: 24px }
+.il .il-brand { gap: 11px; font: 700 18px Arial,sans-serif; letter-spacing: .125em; white-space: nowrap }
+.il .il-brand:hover { color: var(--ink) }
+.il-private { gap: 6px; padding-left: 21px; color: var(--low); border-left: 1px solid #e7e6e1; font-size: 13px }
+.il-gallery { margin-left: auto; gap: 5px; min-height: 44px; font-size: 14px; white-space: nowrap }
+.il-user { position: relative }
+.il .il-account { min-height: 44px; gap: 6px; color: var(--low) }
+.il-account span {
+  border-radius: 50%; width: 32px; height: 32px; background: #ecece7; color: #20221e;
+  font-weight: 600; font-size: 14px; border: 1px solid #e1e1dc; justify-content: center;
+}
+.il-menu {
+  width: 232px; position: absolute; top: calc(100% + 4px); right: 0; background: var(--shade);
+  border: 1px solid #e3e2db; padding: 7px; border-radius: 14px; box-shadow: 0 12px 40px #19191915;
+}
+.il-person { display: grid; gap: 3px; padding: 10px 12px 13px; border-bottom: 1px solid #e3e2db; margin-bottom: 5px }
+.il-person small { color: var(--low) }
+.il-menu button { width: 100%; justify-content: flex-start; padding: 10px 12px; min-height: 43px; font-size: 14px; border-radius: 7px; gap: 10px }
+.il-menu button:hover { background: #f6f6f2 }
+
+/* Capture and browse */
+.il-hero {
+  display: grid; align-items: center; min-height: clamp(226px,18vw,280px);
+  position: relative; isolation: isolate; overflow: hidden; background: #091628;
+  border-bottom: 1px solid #152438
+}
+.il-hero::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg,#091628 0%,#09162800 30%),url('/art/hero.svg') center right / cover no-repeat;
+}
+.il-hero h1 { margin-bottom: 24px; letter-spacing: .05em }
+.il-capture,.il-search { display: flex; align-items: center; gap: 11px; color: var(--low); border: 1px solid transparent }
+.il .il-capture {
+  width: min(53%,510px); min-width: min(345px,100%); border: 1px solid #d6d6cd; padding: 6px 6px 6px 18px;
+  background: #ffffff; box-shadow: 0 10px 32px #020c191c; border-radius: 14px;
+}
+.il .il-capture .il-btn { min-width: 88px }
+.il-capture input,.il-search input {
+  flex: 1; width: 0; min-height: 32px; color: var(--ink); background: transparent;
+  border: 0; outline: none; padding: 0; border-radius: 0
+}
+.il .il-capture:focus-within,.il .il-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px #f0522615 }
+.il-capture input::placeholder { color: #878884 }
+.il-nav,.il-filters { display: flex; align-items: center }
+.il-nav { justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--rule) }
+.il-filters { gap: clamp(21px,3vw,38px) }
+.il-filters button { position: relative; min-height: 80px; color: var(--low); font-size: 15px }
+.il-filters button[aria-pressed=true] { font-weight: 600; color: var(--ink) }
+.il-filters button[aria-pressed=true]::after { content: ''; background: var(--accent); position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 3px }
+.il-search { width: clamp(200px,25vw,254px); padding: 3px 12px; border-radius: 9px; gap: 9px; background: var(--shade); font-size: 14px }
+.il-line {
+  display: grid; grid-template-columns: 102px minmax(0,1fr) 96px 90px 16px;
+  gap: clamp(14px,2.3vw,28px); padding-block: 18px; align-items: center;
+  border-bottom: 1px solid var(--rule);
+}
+.il-line img { width: 100%; aspect-ratio: 1.68; border-radius: 9px; object-fit: cover; background: var(--shade) }
+.il-desc { min-width: 0; display: grid; gap: 5px }
+.il-desc strong,.il-desc span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.il-desc strong { font-weight: 550; font-size: 17px }
+.il-desc span { color: var(--low); font-size: 14px }
+.il-line time,.il-line > svg { color: var(--low); font-size: 13px; justify-self: end }
+.il-stage { --tone: #737570; display: inline-flex; align-items: center; gap: 8px; color: var(--tone); white-space: nowrap; font-size: 13px }
+.il-stage::before { content:''; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor }
+.il-stage.active { --tone: var(--accent) }
+.il-stage.active::before { background: currentColor; box-shadow: 0 0 9px #ffffff00 }
+.il-stage.verified { --tone: #207858 }
+.il-stage.verified::before { background: currentColor; border-radius: 1px; width: 7px; height: 7px; transform: rotate(45deg) }
+.il-stage.archive::before { border-radius: 0 }
+.il-empty { display: grid; justify-items: center; text-align: center; gap: 9px; color: var(--low); font-size: 14px; padding: clamp(52px,10vh,108px) 12px }
+.il-empty h2 { color: #1e1e1c; font-size: 18px; font-weight: 500 }
+.il-empty > svg { color: var(--accent); margin-bottom: 8px; filter: drop-shadow(0 0 15px #ffffff00) }
+
+/* Idea and timeline */
+.il .il-detail { max-width: 940px }
+.il-toolbar,.il-actions,.il-meta,.il-tags,.il-operations,.il-resource,.il-meta a { display: flex; align-items: center }
+.il-toolbar { justify-content: space-between; padding-block: 20px 18px }
+.il-actions { gap: 24px }
+.il-overview { display: grid; grid-template-columns: minmax(0,1fr) min(28%,245px); gap: 38px; align-items: start; padding-block: 12px }
+.il-overview h1 { font-size: clamp(26px,3vw,34px); margin-top: 11px }
+.il-meta { gap: 16px; flex-wrap: wrap; font-size: 13px }
+.il-meta a { gap: 4px; color: var(--accent) }
+.il-detail time { font-size: 13px; color: var(--low); font-variant-numeric: tabular-nums }
+.il-copy,.il-history h3 { white-space: pre-wrap; overflow-wrap: anywhere }
+.il-copy { color: #5b5d55; line-height: 1.85 }
+.il-overview p { margin-top: 12px }
+.il-tags { flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: #777972; margin-top: 14px }
+.il-detailart { width: 100%; aspect-ratio: 1.72; border-radius: 15px; object-fit: cover }
+.il-operations { flex-wrap: wrap; gap: 10px; margin-top: 16px }
+.il .il-ai { color: #674d81; margin-left: 10px }
+.il-history { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--rule) }
+.il-history h2 span { margin-left: 11px; font: 14px 'SFMono-Regular',Consolas,monospace; color: var(--low) }
+.il-history .il-muted { color: var(--low); font-size: 14px; margin-top: 22px }
+.il-history ol { padding: 26px 0 0 6px }
+.il-history li { position: relative; padding: 0 0 30px 28px; border-left: 1px solid #d8d8d2 }
+.il-history li:last-child { border-color: transparent }
+.il-history li::before {
+  content: ''; position: absolute; left: -5px; top: 7px; width: 9px; height: 9px;
+  background: #92958a; box-shadow: 0 0 0 5px var(--base); border-radius: 50%
+}
+.il-history li:first-child::before { background: var(--accent); box-shadow: 0 0 0 5px var(--base),0 0 17px #ffffff00 }
+.il-history h3 { margin: 7px 0 }
+.il-next { margin-top: 10px }
+.il-next b { color: var(--accent); margin-right: 12px; font-size: 14px; font-weight: 500 }
+.il .il-resource { gap: 6px; color: #95421b; width: fit-content; font-size: 14px; margin-top: 9px }
+.il-files { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px }
+.il-file {
+  display: grid; align-items: center; grid-template-columns: 42px minmax(0,1fr) 20px; justify-items: center; width: min(260px,100%);
+  gap: 10px; padding: 8px 10px; border: 1px solid var(--rule); background: #ffffff; border-radius: 10px;
+}
+.il-file img { width: 42px; height: 42px; border-radius: 6px; object-fit: cover }
+.il-file > span { display: grid; justify-self: stretch; gap: 1px; font-size: 13px }
+.il-file > span span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.il-file small { color: var(--low); font-size: 12px }
+.il-file > svg { color: var(--low) }
+
+/* Editors */
+html.il-open { overflow: hidden }
+.il .il-sheet {
+  width: min(580px,calc(100% - 32px)); max-width: none; max-height: none;
+  color: var(--ink); background: #ffffff; border-radius: 20px; padding: 0;
+  border: 1px solid #dfdfdd; box-shadow: 0 28px 140px #19181820; overflow: hidden; margin: auto;
+}
+.il .il-wide { width: min(670px,calc(100% - 32px)) }
+.il-sheet::backdrop { background: #21201d55; backdrop-filter: blur(7px) }
+.il-sheet form { max-height: calc(100dvh - 48px); display: flex; flex-direction: column }
+.il-sheet :is(.il-sheet-head,.il-foot) { display: flex; align-items: center; gap: 12px; flex: none; padding: 17px 26px; min-inline-size: 0 }
+.il-sheet .il-sheet-head { justify-content: space-between; padding-block: 17px 12px }
+.il-sheet .il-foot { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid #e2e1dd }
+.il-foot .il-link { margin-right: auto }
+.il-sheet .il-fields {
+  padding: 6px 26px 24px; overflow-y: auto;
+  min-inline-size: 0; min-height: 0; overscroll-behavior: contain
+}
+.il-sheet .il-controls { display: grid; gap: 18px; min-inline-size: 0; grid-template-columns: minmax(0,1fr) }
+.il-sheet label,.il-label { display: grid; gap: 7px; font-size: 14px; color: #252624 }
+.il-sheet :is(input:not([type=radio],[type=checkbox],[type=file]),textarea,select) {
+  background: #fefefd; padding: 10px 12px; color: var(--ink); border-radius: 9px; border: 1px solid #d6d7d1;
+  width: 100%; outline: none; min-height: 43px; font-size: 15px; line-height: 1.55
+}
+.il-sheet :is(input:not([type=radio],[type=checkbox],[type=file]),textarea,select):focus { border-color: var(--accent) }
+.il-sheet textarea { resize: vertical }
+.il-sheet .il-hint { color: var(--low); font-size: 13px; line-height: 1.8 }
+.il-sheet :is(.il-hint,.il-preview) a { color: var(--accent) }
+.il-pair { display: grid; grid-template-columns: minmax(0,1fr) 128px; gap: 12px }
+.il-pair.il-links { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.il-picker { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; margin-block: 7px }
+.il-coverpicker { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.il-picker label { position: relative; cursor: pointer }
+.il-picker input,.il-pickfiles input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.il-picker img { width: 100%; aspect-ratio: 1.42; object-fit: cover; border-radius: 7px; border: 2px solid transparent }
+.il-picker input:checked + img { border-color: var(--accent) }
+.il-picker input:focus-visible + img,.il-pickfiles label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+.il-picker svg { position: absolute; right: 4px; bottom: 4px; background: var(--accent); color: #ffffff; border-radius: 50%; padding: 1px; pointer-events: none }
+.il-pickfiles,.il-upload,.il-sheet .il-pickfiles label,.il-sheet .il-consent { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.il-pickfiles { font-size: 12px; color: var(--low) }
+.il-sheet .il-pickfiles label { position: relative; padding: 9px 13px; border: 1px dashed #c8c8c0; border-radius: 8px; color: var(--accent); overflow: hidden }
+.il-upload { border-bottom: 1px solid var(--rule); font-size: 13px; padding-bottom: 5px }
+.il-upload span { flex: 1 }
+.il-sheet .il-consent { cursor: pointer; flex-wrap: nowrap; align-items: flex-start }
+.il-consent input { width: 17px; height: 17px; margin-top: 2px; flex-shrink: 0; accent-color: var(--accent) }
+.il-preview { display: grid; gap: 14px }
+.il-preview h2 { font-size: 24px }
+.il-preview img { width: 100%; max-height: 42dvh; object-fit: contain; background: var(--base); border-radius: 11px }
+.il-preview a { display: flex; gap: 5px; align-items: center; font-size: 14px }
+.il .il-danger { color: #b63825 }
+.il .il-warning { background: #572a38; border-color: #873e53; color: #ffe0e4 }
+.il .il-warning:hover:not(:disabled) { background: #6f2c3f; color: #fff; border-color: #d07089 }
+.il .il-error,.il .il-formerror { background: #fff2ef; color: #9e291c; padding: 11px 24px; font-size: 14px }
+.il .il-error { display: flex; align-items: center; gap: 12px; padding-block: 7px; margin-block: 12px; border-radius: 9px }
+.il-error span { flex: 1 }
+.il-toast { display: flex; align-items: center; gap: 8px; position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%);
+  padding: 11px 17px; max-width: 90%; width: max-content; background: #292a28; border: 1px solid #383936; color: #ffffff;
+  border-radius: 12px; box-shadow: 0 10px 30px #14141316; pointer-events: none; z-index: 10; font-size: 14px }
+.il-spin { animation: il-turn 1s linear infinite }
+@keyframes il-turn { to { transform: rotate(360deg) } }
+@media (min-width: 1650px) {
+  .il-hero::before { max-width: 1690px; margin-inline: auto; mask-image: linear-gradient(90deg,transparent,#000 15%,#000 86%,transparent) }
+}
+@media (max-width: 850px) {
+  .il-headbar { min-height: 64px }
+  .il-hero::before { background-position: 86% center }
+  .il-line { grid-template-columns: 78px minmax(0,1fr) 68px 72px 16px; gap: 15px }
+  .il-filters { gap: 18px }
+  .il-filters button { min-height: 68px; font-size: 14px }
+  .il-desc strong { font-size: 16px }
+  .il-desc span { font-size: 13px }
+  .il-nav { gap: 14px }
+}
+@media (max-width: 680px) {
+  .il-private,.il-line time,.il-line > svg,.il .il-detailart { display: none }
+  .il-headbar { gap: 17px }
+  .il .il-brand { font-size: 16px; gap: 7px }
+  .il .il-brand img { width: 31px }
+  .il-hero { min-height: 196px }
+  .il-hero::before { background-position: 82% center }
+  .il .il-capture { min-width: min(335px,100%); padding-left: 13px }
+  .il-nav { flex-direction: column-reverse; align-items: stretch; gap: 2px; padding-top: 18px }
+  .il-search { width: 100%; min-height: 43px }
+  .il-filters { justify-content: space-between; gap: 8px }
+  .il-filters button { min-height: 54px }
+  .il-line { grid-template-columns: 64px minmax(0,1fr) 58px; gap: 14px; padding-block: 16px }
+  .il-line img { aspect-ratio: 1.25 }
+  .il-stage { gap: 6px; font-size: 12px }
+  .il-overview { grid-template-columns: minmax(0,1fr); padding-top: 2px }
+  .il-actions { gap: 16px }
+  .il-operations { gap: 8px }
+  .il-operations .il-btn { padding-inline: 12px }
+  .il .il-ai { margin-left: 4px }
+  .il-history { margin-top: 24px }
+  .il-history li { padding-left: 20px }
+  .il-file { width: 100% }
+}
+@media (max-width: 510px) {
+  .il-headbar { min-height: 60px }
+  .il-account svg,.il-capture > svg,.il-filters svg { display: none }
+  .il-gallery { font-size: 13px; gap: 2px }
+  .il-hero { min-height: 181px; align-items: end; padding-bottom: 23px }
+  .il-hero h1 { margin-bottom: 30px }
+  .il-hero::before { background-position: 81% center; background-image: linear-gradient(90deg,#091628,transparent 58%),url('/art/hero.svg') }
+  .il .il-capture { width: 100%; gap: 5px; padding: 5px 5px 5px 13px }
+  .il .il-capture .il-btn { min-width: 74px; padding-inline: 10px }
+  .il-line { grid-template-columns: 50px minmax(0,1fr) 56px; gap: 11px; padding-block: 14px }
+  .il-line img { aspect-ratio: 1 }
+  .il-desc strong { font-size: 15px }
+  .il-desc span { font-size: 12px }
+  .il-filters button { font-size: 13px }
+  .il .il-sheet { width: calc(100% - 16px); border-radius: 16px }
+  .il-sheet form { max-height: calc(100dvh - 24px) }
+  .il-sheet :is(.il-sheet-head,.il-foot,.il-fields) { padding-inline: 17px }
+  .il-sheet .il-foot { gap: 8px; padding-block: 12px }
+  .il-foot .il-btn { padding-inline: 12px; font-size: 13px }
+  .il-foot .il-link { font-size: 13px }
+  .il-picker { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .il-pair,.il-pair.il-links { grid-template-columns: 1fr }
+  .il-meta { gap: 10px }
+}
+@media (max-width: 370px) {
+  .il { --edge: 14px }
+  .il .il-brand { font-size: 14px }
+  .il-headbar { gap: 12px }
+  .il-operations .il-btn { padding-inline: 10px; font-size: 13px }
+  .il-sheet .il-foot { padding-inline: 10px; gap: 6px }
+}
+@media (pointer:coarse) {
+  .il :is(.il-btn,.il-link,.il-icon) { min-height: 44px }
+  .il .il-icon { width: 44px }
+  .il :is(.il-capture,.il-search,.il-sheet) :is(input,textarea,select) { font-size: 16px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .il * { transition: none !important }
+  .il-spin { animation: none }
+}

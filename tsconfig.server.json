@@ -1,0 +1,6 @@
+{
+  "extends":"./tsconfig.json",
+  "compilerOptions":{"types":["node"],"erasableSyntaxOnly":true},
+  "include":["server/**/*.ts","gallery/build.ts","scripts/*.ts","src/integration.ts","src/types.ts"],
+  "exclude":["node_modules"]
+}

@@ -1,0 +1,105 @@
+'use client'
+import {useEffect,useState} from 'react'
+import {ArrowUpRight,BookOpen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
+import {api} from './client'
+import {Progress} from './GitHub'
+import {Markdown} from './Markdown'
+import type {Idea} from './types'
+import type {Project,Readme} from './integration'
+import {branchTitle,codeSummary,readableTitle} from './codeVersions'
+import './pages.css'
+
+const clock=(t:string)=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
+const err=(e:unknown)=>e instanceof Error?e.message:'请稍后重试。'
+function SyncBar({project,changed,archived}:{project:Project;changed:()=>void;archived:boolean}){
+ const [busy,wait]=useState(false),[error,warn]=useState('')
+ const {feed:f,at,nextAt}=project
+ const active=busy||project.syncing
+ async function sync(){
+  wait(true);warn('')
+  try{await api('/api/github/sync',{id:project.idea})}catch(e){warn(err(e))}finally{wait(false);changed()}
+ }
+ useEffect(()=>warn(''),[at])
+ const state=archived?'自动同步已暂停':active?'同步中…':project.error?'等待重试':f.missing.length?'部分更新':'自动同步 · '+(f.intervalMinutes||15)+' 分钟'
+ const last=new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+ return <div className="sync-panel">
+  <div className="sync-row">
+   <a href={'https://github.com/'+f.name} target="_blank" rel="noreferrer"><Github size={16}/>{f.name}<ArrowUpRight size={13}/></a>
+   <span className={'sync-state '+(archived||project.error||f.missing.length?'muted':'')}>{state}</span>
+   <span>上次 {last}{!archived&&!active&&nextAt&&(' · '+(Date.parse(nextAt)>Date.now()?'预计 '+clock(nextAt):'等待检查'))}</span>
+   <button className="il-link" aria-label="同步仓库" disabled={active} onClick={sync}><RefreshCw size={14} className={active?'il-spin':''}/>同步</button>
+  </div>
+  {(error||project.error)&&<p role="alert" className="gh-alert">{error||project.error}</p>}
+  {!!f.missing.length&&<p className="gh-alert">{f.missing.join('、')} 暂未更新，已保留上次可用数据。</p>}
+ </div>
+}
+
+function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;open?:()=>void}){
+ const {feed:f,idea}=project
+ const [loaded,set]=useState<{repo:string;readme:Readme|null}>()
+ const [error,warn]=useState('')
+ const meta=f.readme
+ useEffect(()=>{
+  let live=true
+  warn('')
+  if(meta?.sha)api<{repo:string;readme:Readme|null}>('/api/github/readme/'+idea)
+   .then(r=>{if(live)set(r)}).catch(e=>{if(live)warn(err(e))})
+  return ()=>{live=false}
+ },[idea,f.id,meta?.sha,project.at])
+ const readme=loaded?.repo===String(f.id)&&loaded.readme?.sha===meta?.sha?loaded.readme:null
+ const url='https://github.com/'+f.name+'/blob/'+encodeURIComponent(f.branch)+'/'+(meta?.path||'README.md').split('/').map(encodeURIComponent).join('/')
+ if(!meta)return excerpt?null:<div className="doc-empty"><BookOpen size={24}/><h3>{meta===undefined?'等待首次同步':f.missing.some(x=>x.startsWith('README'))?'README 暂不可用':'仓库暂无 README'}</h3>
+  <p>默认分支添加项目说明后，这里会自动更新。也可以在「创意页」里独立撰写。</p></div>
+ if(error)return <p className="gh-alert" role="alert">{error}</p>
+ if(!readme)return <p className="doc-hint">正在读取项目说明…</p>
+ return <div className={'repo-doc'+(excerpt?' excerpt':'')}>
+  <div className="doc-tools"><strong><BookOpen size={16}/>{excerpt?'项目说明':meta.path}</strong>
+   {excerpt?<button className="il-link" onClick={open}>阅读全文 <ArrowUpRight size={14}/></button>:
+    <a href={url} target="_blank" rel="noreferrer">在 GitHub 查看 <ArrowUpRight size={14}/></a>}</div>
+  {readme.body?<div className="doc-body" inert={excerpt||undefined}><Markdown text={excerpt?readme.body.slice(0,1200):readme.body} base={url}/></div>:
+   <p className="doc-hint">{meta.cut?'文件过大，请查看 GitHub 原文。':'README 目前为空。'}</p>}
+  {!excerpt&&meta.cut&&readme.body&&<p className="doc-hint">预览仅展示前 100,000 字符，可打开原文查看全部。</p>}
+ </div>
+}
+
+export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
+ const [chosen,select]=useState<'note'|'readme'|'development'>('note')
+ const tab=project?chosen:'note'
+ const f=project?.feed
+ const summary=project?codeSummary(project.feed,project.marks):null
+ const latest=[...(f?.branches?.items||[])].sort((a,b)=>(b.head?.at||'').localeCompare(a.head?.at||''))[0]
+ const tip=latest&&f?branchTitle(latest,f.branch,summary?.stable?.version?.major):null
+ const hasText=!!idea.notebook?.trim()
+ const newest=idea.experiments[0]
+ return <section className="project-pages">
+  {project&&<SyncBar project={project} changed={changed} archived={idea.archived}/>}
+  <nav aria-label="创意内容" className="page-choices">
+   <button aria-pressed={tab==='note'} onClick={()=>select('note')}><PenLine size={16}/>创意页</button>
+   {project&&<>
+    <button aria-pressed={tab==='readme'} onClick={()=>select('readme')}><BookOpen size={16}/>项目 README</button>
+    <button aria-pressed={tab==='development'} onClick={()=>select('development')}><GitBranch size={16}/>开发进展</button>
+   </>}
+  </nav>
+  {tab==='note'&&<div className="idea-body">
+   <div className="note-block">
+    <div className="doc-tools"><strong>{hasText?'创意正文':'创意手记'}</strong>
+     {!idea.archived&&<button className="il-link" onClick={write}><PenLine size={14}/>{hasText?'编辑创意页':'撰写创意页'}</button>}
+    </div>
+    {hasText?<Markdown text={idea.notebook}/>:<div className="note-placeholder">
+     <p>{idea.archived?'尚未撰写创意页。':'记录项目初衷、设计思路和下一步计划。支持 Markdown，保存后可回看历史。'}</p>
+     {newest?.next&&<p><b>下一步</b>　{newest.next}</p>}
+    </div>}
+   </div>
+   {project&&<>
+    <button className="dev-brief" onClick={()=>select('development')}>
+     <GitBranch size={17}/><b>{tip?.category||'项目主线'}</b>
+     <span>{tip?.title||readableTitle(f?.commits[0]?.title||'暂无提交')}</span>
+     {summary?.label&&<small>{summary.label}</small>}<ArrowUpRight size={15}/>
+    </button>
+    {!hasText&&<RepositoryDoc project={project} excerpt open={()=>select('readme')}/>}
+   </>}
+  </div>}
+  {tab==='readme'&&project&&<RepositoryDoc project={project}/>}
+  {tab==='development'&&project&&<Progress project={project} changed={changed} archived={idea.archived}/>}
+ </section>
+}

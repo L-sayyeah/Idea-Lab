@@ -1,0 +1,62 @@
+---
+import './site.css'
+const { title, description, cover, detail = false } = Astro.props
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fbfaf8" />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={detail ? 'article' : 'website'} />
+    {cover && <meta property="og:image" content={cover} />}
+    <link rel="icon" type="image/svg+xml" href="/art/mark.svg" />
+    <title>{title} · IDEA LAB</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="wrap">
+        <a class="brand" href="/" aria-label="IDEA LAB 作品集首页">
+          <img src="/art/mark.svg" width="38" height="38" alt="" />
+          Idea Lab
+        </a>
+        <button type="button" id="share" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17">
+            <path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+          </svg>
+          <span aria-live="polite">{detail ? '分享作品' : '分享作品集'}</span>
+        </button>
+      </div>
+    </header>
+    <main class="wrap"><slot /></main>
+    <script is:inline>
+      const button = document.getElementById('share')
+      const label = button.querySelector('span')
+      const initial = label.textContent
+      let reset
+      button.hidden = false
+      button.addEventListener('click', async () => {
+        const url = location.origin + location.pathname
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+          try {
+            await navigator.share({ title: document.title, url })
+            return
+          } catch (error) {
+            if (error.name === 'AbortError') return
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url)
+          label.textContent = '链接已复制'
+          clearTimeout(reset)
+          reset = setTimeout(() => { label.textContent = initial }, 2300)
+        } catch {
+          window.prompt('复制作品链接', url)
+        }
+      })
+    </script>
+  </body>
+</html>

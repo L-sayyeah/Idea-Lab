@@ -1,0 +1,38 @@
+{
+  "name": "idea-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build --webpack",
+    "start": "node server/main.ts",
+    "check": "tsc --noEmit && tsc -p tsconfig.server.json"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@payloadcms/db-postgres": "3.96.0",
+    "astro": "^6.0.0",
+    "graphql": "^16.11.0",
+    "ipaddr.js": "2.2.0",
+    "lucide-react": "^0.577.0",
+    "next": "^16.4.5",
+    "octokit": "5.0.7",
+    "payload": "3.96.0",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "sharp": "^0.34.5",
+    "undici": "7.30.1",
+    "unified": "11.0.5"
+  },
+  "devDependencies": {
+    "@types/mdast": "4.0.4",
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9.3"
+  }
+}

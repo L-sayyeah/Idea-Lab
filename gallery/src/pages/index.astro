@@ -1,0 +1,34 @@
+---
+import Frame from '../Frame.astro'
+import works from '../works.json'
+---
+<Frame title="作品集" description="IDEA LAB 的创意实践与作品。" cover={works[0]?.cover || '/art/hero.svg'}>
+  {works.length === 0 ? (
+    <section class="empty">
+      <h1>作品集</h1>
+      <p>还没有公开作品。</p>
+    </section>
+  ) : (
+    <section class="collection">
+      <h1>作品集</h1>
+      <div class:list={['grid', { single: works.length === 1 }]}>
+        {works.map((work, index) => (
+          <a class="project" href={'/works/' + work.slug + '/'}>
+            <div class="cover">
+              <img src={work.cover} alt="" loading={index < 2 ? 'eager' : 'lazy'} />
+            </div>
+            <div class="copy">
+              <h2>
+                {work.title}
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                  <path d="M5 19 19 5M6 5h13v13" />
+                </svg>
+              </h2>
+              <p>{work.intro}</p>
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  )}
+</Frame>

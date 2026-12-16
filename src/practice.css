@@ -1,0 +1,48 @@
+.il #practice{scroll-margin-top:24px}
+.il .practice-jump,.il .practice-flag{color:var(--accent);font-weight:500}
+.il .practice-flag{margin-right:6px}
+.practice-agent{margin-top:18px;border:1px solid var(--rule);border-radius:16px;padding:12px 22px 18px;background:#fff;overflow-wrap:anywhere}
+.practice-agent.has-draft{border-color:#dfdfd9;box-shadow:0 4px 15px #16191004}
+.practice-top,.practice-top strong,.practice-pi>div,.practice-pi strong,.practice-meta,.practice-actions,.practice-evidence summary,.practice-evidence a{display:flex;align-items:center;gap:9px}
+.practice-top strong,.practice-pi strong{font-size:15px;font-weight:600}
+.practice-top strong svg,.practice-pi strong svg{color:var(--accent)}
+.practice-top>span,.practice-origin,.practice-meta{color:var(--low);font-size:13px}
+.practice-top button,.practice-actions>button:last-child{margin-left:auto}
+.practice-origin{margin-left:12px}
+.practice-note,.practice-explain,.practice-draft>p{font-size:14px;line-height:1.75;color:#51544e}
+.practice-draft{padding-top:14px;border-top:1px solid var(--rule);margin-top:6px}
+.practice-meta>span{color:var(--accent);font-weight:550}
+.il .practice-draft h3{margin:9px 0 6px;font-size:18px;line-height:1.6}
+.practice-draft>p{margin:4px 0;white-space:pre-wrap}
+.practice-note,.il .practice-draft .practice-note{display:block;color:#6b6d67;font-size:13px}
+.il .practice-draft small.practice-note{margin-top:12px}
+.il .practice-draft .practice-actions{gap:20px;margin-top:8px}
+.il .practice-actions .il-btn{font-size:13px;min-height:37px;padding:8px 15px}
+.practice-evidence{margin:8px 0;font-size:13px}
+.practice-evidence summary{list-style:none;cursor:pointer;color:#454944;min-height:32px;width:fit-content}
+.practice-evidence summary::-webkit-details-marker{display:none}
+.practice-evidence[open] summary svg:last-child{transform:rotate(180deg)}
+.practice-evidence>div{padding:4px 14px;background:#f7f7f4;border-radius:10px;max-height:220px;overflow:auto}
+.il .practice-evidence a{color:#333631;line-height:1.6;padding:9px 0;overflow-wrap:anywhere}
+.il .practice-evidence a:hover{color:var(--accent)}
+.practice-evidence a+a{border-top:1px solid var(--rule)}
+.practice-evidence a small{min-width:42px;font-size:12px;color:#6a6c68}
+.practice-evidence a svg{margin-left:auto;flex:none}
+.practice-modes{display:flex;gap:2px;padding:4px;background:#f1f2ef;border-radius:11px}
+.il .practice-modes button{flex:1;color:#535650;font-size:14px;min-height:37px;border-radius:8px}
+.il .practice-modes button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0001;color:#171915;font-weight:550}
+.il .practice-pi{padding-top:10px;border-top:1px solid var(--rule);display:grid;gap:7px}
+.practice-pi>div{justify-content:space-between}
+.il .practice-pi .il-consent input{margin-top:3px;flex:none}
+.il .practice-pi p{overflow-wrap:anywhere}
+@media(max-width:560px){
+ .il .practice-agent{padding:10px 14px 14px}
+ .practice-top strong{font-size:14px;gap:6px}
+ .practice-meta,.practice-top>span,.il .practice-top button,.practice-origin{font-size:12px}
+ .practice-top{gap:7px}
+ .il .practice-draft h3{font-size:16px}
+ .il .practice-draft .practice-actions{gap:10px;flex-wrap:wrap}
+ .il .practice-actions .il-btn{padding:7px 10px}
+ .il .practice-pi>div{flex-wrap:wrap}
+ .il .practice-modes button{font-size:13px}
+}

@@ -1,0 +1,24 @@
+import {readFile} from 'node:fs/promises'
+import {strict as assert} from 'node:assert'
+const env=Object.fromEntries((await readFile(new URL('../.env',import.meta.url),'utf8')).split(/\r?\n/).filter(s=>s.includes('=')).map(s=>s.split('=')))
+const base='http://127.0.0.1:'+(env.APP_PORT||4310)
+const site='http://127.0.0.1:'+(env.SITE_PORT||4321)
+const get=(url:string)=>fetch(url,{signal:AbortSignal.timeout(15000)})
+const session=await get(base+'/api/session')
+assert.equal(session.status,200)
+const state=await session.json()
+assert.equal(state.user,null)
+assert.equal(state.publicUrl,site)
+for(const path of ['/','/art/mark.svg','/art/atlas/eclipse.webp','/art/atlas/4-1.webp']){
+ for(const root of [base,site])assert.equal((await get(root+path)).status,200,root+path)
+}
+for(const path of ['/api/ideas','/api/models','/api/assets/1','/api/users','/api/github/status','/api/github/projects','/api/github/readme/1','/api/ideas/1/versions']){
+ assert.equal((await get(base+path)).status,401,path)
+ assert.equal((await get(site+path)).status,404,path)
+}
+for(const path of ['/.env','/current','/data/uploads','/works.json']){
+ for(const root of [base,site])assert.equal((await get(root+path)).status,404,path)
+}
+console.log('通过 · 工作区、静态展示站、未登录访问限制和文件隔离')
+console.log(state.setup?'等待创建第一个负责人账号。':'负责人账号已创建。')
+

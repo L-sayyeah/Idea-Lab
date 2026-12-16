@@ -1,0 +1,71 @@
+html{color-scheme:light;background:#fbfaf8}
+body{margin:0;color:#20211e;font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+::selection{background:#f9d5c1;color:#201f1d}
+.gate,.gate *{box-sizing:border-box}
+.gate{--line:#e5e5df;--mute:#70716c;--teal:#bd451b;color:#20211e}
+main.gate{min-height:100dvh;padding:16px;background:#fbfaf8}
+.gate :is(input,button){font:inherit;color:inherit}
+.gate :is(button,a,summary){cursor:pointer}
+.gate :is(a,button){display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:none;color:inherit;justify-content:center;border:none;padding:0}
+.gate h1,.gate h2,.gate p{margin:0}
+.gate p{color:var(--mute);overflow-wrap:anywhere}
+.gate :focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.gate-top{position:absolute;top:clamp(34px,5.5vh,72px);left:calc(16px + 4vw);right:5vw;z-index:1;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.gate-top>span{display:flex;align-items:center;gap:10px;font:650 24px "Segoe UI",sans-serif;letter-spacing:-.05em;color:#fff}
+.gate-top img{filter:brightness(0) invert(1);height:31px;width:31px}
+.gate-top a{pointer-events:auto;color:#4a4b46;font-size:14px}
+.gate-top a:hover{color:#b63b15}
+.gate-landing{min-height:calc(100dvh - 32px);display:grid;grid-template-columns:51% 49%}
+.gate-visual{position:relative;overflow:hidden;border-radius:19px;color:#fff;background:#332220 url('/art/atlas/eclipse.webp') center center/cover}
+.gate-copy{position:absolute;bottom:8%;left:4vw;right:4vw}
+.gate-copy h1{font-size:clamp(42px,4vw,70px);letter-spacing:-.05em;font-weight:600;line-height:1.32}
+.gate-copy p{color:#f8e8e0;font-size:clamp(14px,1.15vw,20px);margin-top:12px;letter-spacing:.04em}
+.gate-index{position:absolute;top:calc(clamp(34px,5.5vh,72px) - 6px);right:3vw;opacity:.7;font:12px/1.4 Consolas,monospace;letter-spacing:.12em}
+.gate-form{width:min(72%,380px);margin:95px auto;align-self:center}
+.gate-label{display:flex;align-items:center;gap:7px;color:var(--mute);font-size:13px;margin-bottom:13px}
+.gate h2{font-size:clamp(30px,2.7vw,40px);letter-spacing:-.04em;font-weight:620;line-height:1.3}
+.gate form,.gate label{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.gate form{margin-top:34px;gap:21px}
+.gate label{font-size:14px;color:#393b36;font-weight:550}
+.gate input:not([type=checkbox]){width:100%;border:1px solid #dbdcd7;background:#fff;border-radius:10px;padding:12px 15px;font-size:15px;font-weight:400;color:#20211f;min-height:49px}
+.gate input::placeholder{color:#91928b}
+.gate input:focus{border-color:#555650;outline:none;box-shadow:0 0 0 3px #2c2d2910}
+.gate .gate-secret{display:flex;position:relative}
+.gate-secret button{position:absolute;right:0;top:0;height:100%;width:48px;color:#787972}
+.gate .gate-secret input:not([type=checkbox]){padding-right:47px}
+.gate .gate-check{display:flex;align-items:center;gap:9px;cursor:pointer}
+.gate :is(input[type=checkbox]){accent-color:#20211f;width:16px;height:16px;margin:0}
+.gate .gate-action{background:#20211f;color:white;padding:13px 18px;border-radius:10px;font-size:15px;font-weight:550;gap:9px;margin-top:8px}
+.gate .gate-action:disabled{opacity:.6;cursor:wait}
+.gate .gate-action:hover{background:#393b36}
+.gate [role=alert]{color:#a62f16;font-size:14px}
+.gate-loading{min-height:100vh;display:grid;justify-content:center;align-content:center;justify-items:center;gap:18px}
+.gate-dialog{width:min(490px,94%);max-height:91dvh;color:#22231f;background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 24px 90px #17181527}
+.gate-dialog::backdrop{background:#23242059;backdrop-filter:blur(6px)}
+.gate-dialog header,.gate-member{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.gate-dialog header button{padding:8px}
+.gate-dialog h2{font-size:21px}
+.gate-dialog p{margin:10px 0 18px;font-size:14px}
+.gate-dialog details{border-top:1px solid var(--line)}
+.gate-dialog summary{padding:14px 0}
+.gate-dialog form{margin:4px 0 18px}
+.gate-member{padding:6px 0;color:#5c5e56;font-size:13px}
+.gate-member span{max-width:76%;overflow-wrap:anywhere}
+@media(max-width:800px){
+ main.gate{padding:10px}
+ .gate-top{top:26px;left:32px;right:32px}
+ .gate-top>span{font-size:20px;gap:7px}
+ .gate-top img{width:25px;height:25px}
+ .gate-top a{color:white;font-size:13px}
+ .gate-landing{display:block}
+ .gate-visual{height:clamp(200px,34dvh,320px);border-radius:14px;background-position:50% 45%;background-image:linear-gradient(0deg,#24171090,transparent 60%,#20161540),url('/art/atlas/eclipse.webp')}
+ .gate-index{display:none}
+ .gate-copy{bottom:24px;left:22px}
+ .gate-copy h1{font-size:32px}
+ .gate-copy p{font-size:13px;margin-top:4px}
+ .gate-form{width:min(90%,440px);margin:clamp(32px,5vh,54px) auto}
+ .gate-label{margin-bottom:9px}
+ .gate h2{font-size:28px}
+ .gate form{margin-top:24px;gap:18px}
+ .gate input:not([type=checkbox]){font-size:16px}
+}

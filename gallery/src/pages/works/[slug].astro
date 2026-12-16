@@ -1,0 +1,52 @@
+---
+import Frame from '../../Frame.astro'
+import works from '../../works.json'
+export function getStaticPaths() {
+  return works.map(work => ({ params: { slug: work.slug }, props: { work } }))
+}
+const { work } = Astro.props
+const date = new Date(work.publishedAt).toLocaleDateString('zh-CN', {
+  year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai',
+})
+---
+<Frame title={work.title} description={work.intro} cover={work.cover} detail>
+  <article>
+    <div class="crumb">
+      <a href="/">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+          <path d="M20 12H4m7-7-7 7 7 7" />
+        </svg>
+        作品集
+      </a>
+      <time datetime={work.publishedAt}>{date}</time>
+    </div>
+    <div class="feature">
+      <div class="art"><img src={work.cover} alt={work.title + '封面'} /></div>
+      <div class="intro">
+        <h1>{work.title}</h1>
+        <p>{work.intro}</p>
+        {(work.demo || work.source) && (
+          <div class="links">
+            {work.demo && (
+              <a class="play" href={work.demo} target="_blank" rel="noopener noreferrer">
+                体验作品
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+                  <path d="M6 18 18 6M6 6h12v12" />
+                </svg>
+              </a>
+            )}
+            {work.source && (
+              <a href={work.source} target="_blank" rel="noopener noreferrer">
+                源代码
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+                  <path d="M6 18 18 6M6 6h12v12" />
+                </svg>
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+    {work.body && <p class="story">{work.body}</p>}
+  </article>
+</Frame>

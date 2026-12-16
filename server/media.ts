@@ -1,0 +1,46 @@
+import {writeFile,readFile,unlink} from 'node:fs/promises'
+import {randomUUID} from 'node:crypto'
+import {basename} from 'node:path'
+import sharp from 'sharp'
+import {clean,link,safeAsset,ensure,db,find,update} from './store.ts'
+import type {ServerResponse} from 'node:http'
+const formats:Record<string,string>={jpeg:'image/jpeg',png:'image/png',webp:'image/webp'}
+export async function practice(row:any,form:FormData){
+ const method=clean(form.get('method'),10000,true)
+ const result=clean(form.get('result'),10000,true)
+ const next=clean(form.get('next')),url=link(form.get('link'))
+ const files=form.getAll('files')
+ ensure(files.length<=6,'一次最多上传 6 个文件。')
+ const assets:any[]=[]
+ let saved=false
+ try{
+  for(const f of files){
+   ensure(f instanceof File&&f.size>0&&f.size<=50*1024*1024,'文件不能为空，单个文件不能超过 50 MB。')
+   const buffer=Buffer.from(await f.arrayBuffer())
+   const diskName=randomUUID()
+   const filename=clean(basename(f.name.replaceAll('\\','/')),240,true)
+   const metadata=await sharp(buffer,{limitInputPixels:64000000}).metadata().catch(()=>null)
+   const mimeType=formats[metadata?.format||'']||'application/octet-stream'
+   await writeFile('data/uploads/'+diskName,buffer,{flag:'wx'})
+   try{assets.push(await db.create({collection:'assets',data:{filename,ideaId:row.id,diskName,mimeType,filesize:f.size}}))}
+   catch(e){await unlink('data/uploads/'+diskName).catch(()=>{});throw e}
+  }
+  await db.create({collection:'experiments',data:{ideaId:row.id,method,result,next,link:url,assets:assets.map(safeAsset)}})
+  saved=true
+  await update(row,{stage:row.stage==='pending'?'active':row.stage})
+ }catch(e){
+   if(!saved)for(const a of assets){
+    await db.delete({collection:'assets',id:a.id}).catch(()=>{})
+    await unlink('data/uploads/'+a.diskName).catch(()=>{})
+   }
+   throw e
+ }
+}
+export async function download(id:number,res:ServerResponse){
+ const asset=await find('assets',id)
+ const bytes=await readFile('data/uploads/'+asset.diskName)
+ const mode=Object.values(formats).includes(asset.mimeType)?'inline':'attachment'
+ res.writeHead(200,{'Content-Disposition':mode+"; filename*=UTF-8''"+encodeURIComponent(asset.filename).replaceAll("'","%27"),'Content-Type':asset.mimeType,'Content-Security-Policy':"default-src 'none'; sandbox"})
+ res.end(bytes)
+}
+

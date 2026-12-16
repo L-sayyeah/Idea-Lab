@@ -1,0 +1,117 @@
+import pg from 'pg'
+import {randomUUID} from 'node:crypto'
+import type {User,Idea,Asset} from '../src/types.ts'
+import type {Payload, Field} from 'payload'
+export const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,max:5})
+export class Problem extends Error {
+ status:number
+ constructor(message:string,status=400){super(message); this.status=status}
+}
+export function ensure(ok:unknown,message:string,status=400):asserts ok {if(!ok)throw new Problem(message,status)}
+export const clean=(v:unknown,n=10000,required=false)=>{
+ ensure(v==null||typeof v==='string','字段格式无效。')
+ const s=(v||'').trim()
+ ensure(s.length<=n,'内容过长，最多 '+n+' 个字符。')
+ ensure(!s.includes(String.fromCharCode(0)),'不能包含空字符。')
+ if(required) ensure(s,'请填写必填字段。')
+ return s
+}
+export function link(v:unknown){
+ const s=clean(v,2048)
+ if(s){
+  let url:URL
+  try{url=new URL(s)}catch{throw new Problem('链接格式有误。')}
+  ensure(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password,'请填写有效的 http 或 https 链接。')
+  return url.href
+ }
+ return ''
+}
+export function tags(v:unknown){
+ ensure(Array.isArray(v)&&v.length<=12,'最多添加 12 个标签。')
+ return [...new Set(v.map(t=>clean(t,24)).filter(Boolean))]
+}
+export function avatar(v:unknown){ensure(Number.isInteger(v)&&Number(v)>=0&&Number(v)<=5,'请选择封面。');return Number(v)}
+const field=(name:string,type='text'):Field=>({name,type} as Field)
+export let db:Payload
+export async function connect(){
+ const connectionString=process.env.DATABASE_URL
+ ensure(connectionString&&process.env.PAYLOAD_SECRET,'请配置数据库和密钥。')
+ const conn=new pg.Client({connectionString})
+ await conn.connect()
+ const fresh=!(await conn.query("SELECT to_regclass('public.ideas') AS tbl")).rows[0].tbl
+ if(!fresh)await conn.query('ALTER TABLE public.ideas ADD COLUMN IF NOT EXISTS notebook text')
+ await conn.end()
+ // Initialize a new, empty database only. Never auto-push over an existing schema.
+ if(fresh)Object.assign(process.env,{NODE_ENV:'development'})
+ const {buildConfig,getPayload}=await import('payload')
+ const {postgresAdapter}=await import('@payloadcms/db-postgres')
+ const config=buildConfig({
+  secret:process.env.PAYLOAD_SECRET,telemetry:false,admin:{disable:true},typescript:{autoGenerate:false},
+  db:postgresAdapter({pool:{connectionString,max:8},push:fresh}),
+  collections:[
+   {slug:'users',auth:{maxLoginAttempts:6,lockTime:600000,useSessions:false},fields:[field('name'),{name:'role',type:'select',options:['owner','member'],required:true}]},
+   {slug:'ideas',fields:[field('title'),field('description','textarea'),field('notebook','textarea'),field('tags','json'),field('stage'),field('archived','checkbox'),field('art','number'),field('shared','json'),field('snapshot','json')]},
+   {slug:'experiments',fields:[field('ideaId','number'),field('method','textarea'),field('result','textarea'),field('next','textarea'),field('link'),field('assets','json')]},
+   {slug:'assets',fields:[field('ideaId','number'),field('filename'),field('mimeType'),field('filesize','number'),field('diskName')]}
+  ]
+ })
+ db=await getPayload({config})
+ Object.assign(process.env,{NODE_ENV:'production'})
+}
+export const safeUser=(u:any):User=>({id:u.id,email:u.email,name:u.name,role:u.role})
+export const safeAsset=(a:any):Asset=>({id:a.id,filename:a.filename,mimeType:a.mimeType,filesize:a.filesize})
+export const list=async(collection:string,where:any={},sort='-createdAt')=>(await db.find({collection,where,limit:0,pagination:false,depth:0,sort})).docs as any[]
+export async function find(collection:string,id:number){
+ const row=await db.findByID({collection,id,depth:0,disableErrors:true})
+ ensure(row,'记录不存在。',404)
+ return row as any
+}
+export async function ideas(id?:number):Promise<Idea[]>{
+ const [rows,exps]=await Promise.all([id?find('ideas',id).then(r=>[r]):list('ideas',{},'-updatedAt'),list('experiments',id?{ideaId:{equals:id}}:{})])
+ const evidence=exps.length?await pool.query('SELECT * FROM lab.practice_sources WHERE experiment=ANY($1::int[])',[exps.map(e=>e.id)]):null
+ const sourceById=new Map(evidence?.rows.map(s=>[s.experiment,{sources:s.sources,automatic:s.automatic}]))
+ const logs=new Map<number,any[]>()
+ for(const x of exps){
+  if(!logs.has(x.ideaId))logs.set(x.ideaId,[])
+  logs.get(x.ideaId)!.push({id:x.id,method:x.method,result:x.result,next:x.next||'',link:x.link||'',attachments:x.assets||[],createdAt:x.createdAt,origin:sourceById.get(x.id)})
+ }
+ return rows.map(r=>({id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
+}
+export const update=(row:any,data:any)=>db.update({collection:'ideas',id:row.id,data:{...data,updatedAt:new Date().toISOString()}})
+export async function addIdea(data:any){
+ const description=clean(data.description,10000,true)
+ const title=clean(data.title,100)||Array.from(description.split(/\r?\n/)[0]).slice(0,48).join('')
+ return await db.create({collection:'ideas',data:{description,title,tags:tags(data.tags||[]),stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
+}
+export async function edit(row:any,data:any){
+ const patch:Record<string,unknown>={}
+ if('stage' in data){ensure(['pending','active','verified'].includes(data.stage),'创意阶段无效。');patch.stage=data.stage}
+ if('tags' in data)patch.tags=tags(data.tags)
+ if('title' in data)patch.title=clean(data.title,100,true)
+ if('description' in data)patch.description=clean(data.description,10000,true)
+ if('notebook' in data){
+  ensure(!row.archived,'请先恢复已归档的创意。',409)
+  ensure(data.expectedNotebook===(row.notebook||''),'创意页已有更新。请先复制你的草稿，刷新后合并。',409)
+  ensure(typeof data.notebook==='string'&&data.notebook.length<=50000&&!data.notebook.includes('\0'),'创意页最多 50,000 字，不能含空字符。')
+  patch.notebook=data.notebook
+ }
+ if('archived' in data){ensure(typeof data.archived==='boolean','归档状态无效。');patch.archived=data.archived}
+ if('art' in data)patch.art=avatar(data.art)
+ await update(row,patch)
+}
+export async function samples(){
+ ensure((await db.count({collection:'ideas'})).totalDocs===0,'创意库已有内容，无法加载示例。')
+ const seeds=[
+  ['轨道声音地图','把城市里采集的声音放到可探索的轨道上。',3,['声音','地图'],'verified',[['试听三个地点','完成三条声音轨道的切换与混音。','']]],
+  ['日落提醒灯','让桌灯随当地日落时间逐渐变暖，提醒自己结束工作。',2,['智能硬件'],'pending',[]],
+  ['手势控制的粒子花园','用指尖控制粒子的聚拢和散开，做一件不用键盘的交互作品。',1,['交互','粒子'],'verified',[['调整粒子响应','手势追踪稳定，完成第一版交互原型。','测试弱光环境。']]],
+  ['AI 会议助手','能不能从会议录音里自动整理待办，并标出每一条的出处？',0,['AI','效率'],'active',[['直接识别多人录音','两个人同时说话时，负责人识别错误。','先用人工校对的文字稿测试。'],['用校对后的文字稿提取待办','已能生成带出处的待办清单。','用多人会议测试负责人匹配。']]]
+ ] as const
+ for(const [title,description,art,tags,stage,experiments] of seeds){
+  const row=await addIdea({title,description,art,tags})
+  for(const [method,result,next] of experiments)await db.create({collection:'experiments',data:{ideaId:row.id,method,result,next,assets:[]}})
+  const shared=stage==='verified'?{title,intro:description,body:'',cover:null,source:'',demo:'',slug:randomUUID()}:null
+  await update(row,{stage,shared})
+ }
+}
+
