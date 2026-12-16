@@ -12,7 +12,7 @@ assert.equal(state.publicUrl,site)
 for(const path of ['/','/art/mark.svg','/art/atlas/eclipse.webp','/art/atlas/4-1.webp']){
  for(const root of [base,site])assert.equal((await get(root+path)).status,200,root+path)
 }
-for(const path of ['/api/ideas','/api/models','/api/assets/1','/api/users','/api/github/status','/api/github/projects','/api/github/readme/1','/api/ideas/1/versions']){
+for(const path of ['/api/ideas','/api/models','/api/assets/1','/api/users','/api/github/status','/api/github/projects','/api/github/readme/1','/api/github/readme-image/1/'+'0'.repeat(64),'/api/ideas/1/versions']){
  assert.equal((await get(base+path)).status,401,path)
  assert.equal((await get(site+path)).status,404,path)
 }

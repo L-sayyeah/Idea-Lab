@@ -117,8 +117,21 @@ export function DeleteIdeaDialog({idea,repository,close,manage,removed}:{
 
 export function NotebookEditor({idea,close,saved}:Props){
  const task=useTask()
+ const input=useRef<HTMLTextAreaElement>(null)
+ const images=idea.experiments.flatMap(e=>e.attachments).filter(file=>['image/png','image/jpeg','image/webp'].includes(file.mimeType))
  const [text,setText]=useState(idea.notebook)
  const [preview,show]=useState(false)
+ function insert(id:number){
+  const file=images.find(f=>f.id===id),box=input.current
+  if(!file||!box)return
+  const {selectionStart:start,selectionEnd:end}=box
+  const alt=file.filename.replace(/[\r\n]/g,' ').replace(/[\\[\]]/g,'\\$&')
+  const image=(start&&text[start-1]!=='\n'?'\n\n':'')+'!['+alt+'](/api/assets/'+id+')\n\n'
+  const updated=text.slice(0,start)+image+text.slice(end)
+  if(updated.length>50000){task.setError('正文长度超过上限，请精简后再插入。');return}
+  setText(updated)
+  requestAnimationFrame(()=>{box.focus();box.setSelectionRange(start+image.length,start+image.length)})
+ }
  function submit(){
   if(text===idea.notebook)return close()
   if(!text.trim()&&idea.notebook&&!confirm('清空这份创意页？旧版仍可在历史中恢复。'))return
@@ -132,11 +145,15 @@ export function NotebookEditor({idea,close,saved}:Props){
    <button className="il-btn il-primary" disabled={text===idea.notebook}><Save size={16}/>保存创意页</button></>}>
   <p className="doc-hint">工作区成员可查看和编辑。保存会记录版本，GitHub 同步不会改动这里。</p>
   {preview?<Markdown text={text||'还没有正文。'}/>:<>
-   <textarea className="doc-editor" aria-label="创意页正文" autoFocus rows={15} maxLength={50000} value={text}
+   <textarea ref={input} className="doc-editor" aria-label="创意页正文" autoFocus rows={15} maxLength={50000} value={text}
     placeholder={'用自己的方式记录这个项目。支持 Markdown。\n\n## 为什么做\n\n## 设计思路\n\n## 下一步\n- [ ] 第一次验证'}
     onChange={e=>setText(e.target.value)}/>
    <div className="doc-tools">
     {!text&&<button type="button" className="il-link" onClick={()=>setText('## 为什么做\n\n'+idea.description+'\n\n## 设计思路\n\n\n## 下一步\n\n- [ ] '+(idea.experiments[0]?.next||''))}>从创意简介开始</button>}
+    {!!images.length&&<select aria-label="插入实践图片" className="md-insert" value="" onChange={e=>insert(Number(e.target.value))}>
+      <option value="" disabled>插入实践图片</option>
+      {images.map(file=><option key={file.id} value={file.id}>{file.filename}</option>)}
+    </select>}
     <small>{text.length.toLocaleString()} / 50,000</small>
    </div>
   </>}

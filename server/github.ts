@@ -3,6 +3,8 @@ import {createHash,createCipheriv,createDecipheriv,randomBytes} from 'node:crypt
 import {clean,ensure,Problem,find,addIdea,ideas} from './store.ts'
 import {pool} from './history.ts'
 import {onProjectChange} from './practiceAgent.ts'
+import {clearReadmeCache,currentDoc,serveReadmeImage} from './readmeImages.ts'
+import type {ServerResponse} from 'node:http'
 import type {Branch,Change,CodeInfo,Connection,Feed,Project,Readme,Repository,Page} from '../src/integration.ts'
 import {branchMajor,parseTag,remoteVersions} from '../src/codeVersions.ts'
 
@@ -226,13 +228,17 @@ export function schedule(){
  setTimeout(tick,5000).unref()
  setInterval(tick,30000).unref()
 }
+export async function githubImage(idea:number,id:string,res:ServerResponse){
+ try{
+  return await serveReadmeImage(idea,id,res,async()=>client(await getAccount()))
+ }catch(e){throw issue(e)}
+}
 export async function githubRead(path:string){
  if(path==='/api/github/status')return describe(await getAccount())
  const document=path.match(/^\/api\/github\/readme\/(\d+)$/)
  if(document){
-  const result=await pool.query(`SELECT (feed->>'id')::bigint AS repo,feed->'readme' AS readme FROM lab.project WHERE idea=$1`,[Number(document[1])])
-  ensure(result.rows.length,'仓库关联已变化，请刷新。',404)
-  return result.rows[0]
+  const {repo,readme,index}=await currentDoc(Number(document[1]))
+  return {repo,readme:readme?{...readme,images:index?.images}:null}
  }
  if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
   a.state - 'account' - 'queue' - 'privateRepo' AS agent,
@@ -249,6 +255,7 @@ export async function githubWrite(path:string,data:any,session:string,host:strin
  try{
   if(path==='/api/github/disconnect'){
    epoch++;flows.clear();retryAt.clear();pauseUntil=0
+   clearReadmeCache()
    await pool.query('WITH clear AS (DELETE FROM lab.project) DELETE FROM lab.account')
    return describe(null)
   }
@@ -332,6 +339,7 @@ export async function githubWrite(path:string,data:any,session:string,host:strin
   }
   if(path==='/api/github/unlink'){
    epoch++
+   clearReadmeCache()
    retryAt.delete(Number(data.id))
    await pool.query('DELETE FROM lab.project WHERE idea=$1',[Number(data.id)])
    return {ok:true}

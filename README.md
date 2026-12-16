@@ -93,6 +93,8 @@ Windows 用户也可以在克隆后启动 Docker Desktop，双击 [Start.cmd](St
 2. 想把已有仓库放进创意库，选「导入为新创意」。如果已经写过项目笔记，从详情页点「关联 GitHub」→「关联到当前创意」，保留原来的内容。
 3. 进入「项目 README」阅读默认分支的说明，切换到「开发进展」查看提交、分支、合并请求、里程碑和版本。点「同步」可以立即检查一次。
 
+   README 中的仓库截图会随文档显示，点击可放大。常用 Mermaid 图表可切换查看源码。外部图片会先显示来源域名，点击后才加载。
+
 应用以只读方式访问 GitHub。通过 GitHub App 或细粒度令牌授权时约每 **5 分钟**同步一次，匿名或公开账号模式约每 **15 分钟**一次。同步由本地服务执行，关掉网页后仍会运行，电脑休眠、服务停止或创意归档时暂停。无需配置公网 Webhook。
 
 ### 怎样区分日常提交和大版本
@@ -160,7 +162,7 @@ node scripts/check-versions.ts
 node scripts/check-practice.ts
 ```
 
-第一项检查服务状态。三个脚本分别检查工作区与作品集的访问边界、版本识别和实践事件去重。开发时可在仓库根目录使用 Node.js 24.22.3 或兼容版本执行 `npm ci` 和 `npm run check`，检查前后端 TypeScript。
+第一项检查服务状态。三个脚本分别检查工作区与作品集的访问边界、版本识别和实践事件去重。开发时可在仓库根目录使用 Node.js 24.22.3 或兼容版本执行 `npm ci` 和 `npm run check`，检查前后端 TypeScript。安装依赖后，运行 `node scripts/check-markdown.ts` 可单独检查 Markdown 图片、仓库相对路径与链接解析。
 
 - **暂停和恢复**　运行 `docker compose stop` 暂停，运行 `docker compose up -d` 恢复。Windows 也可双击 [Stop.cmd](Stop.cmd) 和 [Start.cmd](Start.cmd)。
 - **保留和删除**　归档可恢复，已发布作品继续展示。永久删除前需先撤下作品。删除会清理本地历史和附件，远端仓库不受影响。

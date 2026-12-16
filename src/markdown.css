@@ -1,0 +1,67 @@
+/* Shared by the GitHub README, private note and editor preview. */
+.il .lab-doc{min-width:0;max-width:100%;line-height:1.84;color:#353733}
+.il .lab-doc > :first-child{margin-top:0}
+.il .lab-doc > :last-child{margin-bottom:0}
+.il .lab-doc :is(h2,h3,h4,h5,h6){scroll-margin-top:20px;letter-spacing:-.015em;margin:1.45em 0 .65em}
+.il .lab-doc h2{font-size:clamp(23px,3vw,30px);line-height:1.35}
+.il .lab-doc h3{font-size:clamp(19px,2.2vw,23px);padding-bottom:8px;border-bottom:1px solid #ebebe6}
+.il .lab-doc h4{font-size:17px}
+.il .lab-doc h5,.il .lab-doc h6{font-size:15px}
+.il .lab-doc p{margin:.85em 0;white-space:normal}
+.il .lab-doc a{text-underline-offset:3px}
+.il .lab-doc li{margin:4px 0}
+.il .lab-doc input[type=checkbox]{accent-color:#547663;margin-right:6px}
+.il .lab-doc li.md-task{list-style:none;margin-left:-1.4em}
+.il .lab-doc blockquote{padding:6px 16px;color:#535852;background:#f8f8f5;border-left:3px solid #c65b34}
+.il .lab-doc blockquote p{margin:.3em 0}
+.il .lab-doc summary{cursor:pointer;font-weight:550}
+.il .lab-doc details{margin:12px 0}
+.il .lab-doc kbd{border:1px solid #dbdcd6;border-radius:5px;padding:2px 6px;box-shadow:0 1px 0 #dbdcd6;font:13px Consolas,monospace}
+.il .lab-doc .doc-table{border:1px solid #e4e5df;border-radius:10px;margin:18px 0;min-width:0;max-width:100%;overflow:auto}
+.il .lab-doc table{width:100%;border-collapse:collapse;line-height:1.7}
+.il .lab-doc :is(th,td){text-align:left;padding:10px 14px;min-width:7em;border:none;vertical-align:top}
+.il .lab-doc :is(th,td)+:is(th,td){border-left:1px solid #e5e5e0}
+.il .lab-doc tbody tr{border-top:1px solid #e5e5e0;font-weight:400;color:inherit;background:#fff}
+.il .lab-doc thead tr,.il .lab-doc th{background:#f6f6f2;color:#282924;font-weight:600}
+.il .lab-doc tbody tr:nth-child(even){background:#fcfcfa}
+.il .lab-doc :is(th,td) p{margin:0}
+.il .lab-doc .md-zoom{display:inline-flex;vertical-align:middle;max-width:100%;cursor:zoom-in;border-radius:8px}
+.il .lab-doc .md-img{display:inline-block;height:auto;max-width:100%;vertical-align:middle}
+.il .lab-doc p>.md-zoom:only-child{margin:.45em 0}
+.il .lab-doc p>.md-zoom:only-child img{border-radius:10px;box-shadow:0 0 0 1px #2328200d}
+.il .lab-doc .md-zoom:hover .md-img{outline:2px solid #b354333d;outline-offset:1px}
+.il .lab-doc .md-broken,.il .lab-doc .md-load{display:inline-flex;flex-wrap:wrap;vertical-align:middle;align-items:center;gap:7px;background:#f6f6f2;color:#63655e;font-size:13px;line-height:1.65;border-radius:8px;padding:7px 10px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.il .md-broken :is(button,a){color:var(--accent);display:inline-flex;align-items:center;gap:4px}
+.il .lab-doc .md-load:hover{color:var(--accent);background:#f8eee7}
+.il .md-viewer{width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;padding:0;margin:0;border:none;color:white;background:#131515ee}
+.il .md-viewer::backdrop{background:#11141380;backdrop-filter:blur(6px)}
+html:has(dialog.md-viewer[open]){overflow:hidden}
+.md-viewer-bar{height:60px;padding-inline:clamp(12px,3vw,46px);display:flex;align-items:center;gap:12px;background:#17191a66}
+.md-viewer-bar span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.il .md-viewer-bar button{width:38px;height:38px;color:#fff;background:#ffffff16;border-radius:50%;flex:none}
+.il .md-viewer-bar button:hover:not(:disabled){background:#ffffff33;color:white}
+.md-canvas{height:calc(100dvh - 60px);display:flex;overflow:auto;padding:20px;overscroll-behavior:contain}
+.il .md-canvas img{cursor:zoom-in;margin:auto;max-height:100%;max-width:100%;object-fit:contain;flex:none;background:white;border-radius:5px}
+.il .md-canvas.is-large img{max-width:none;max-height:none;width:max(145vw,1200px);cursor:zoom-out}
+.il .md-code{margin:16px 0;border-radius:10px;overflow:hidden;border:1px solid #e6e7e1;background:#f9faf7;max-width:100%;min-width:0}
+.md-bar{display:flex;gap:12px;align-items:center;min-height:38px;padding:0 14px;background:#f3f4f0;border-bottom:1px solid #e6e7e1;color:#62665e;font-size:12px}
+.md-bar>span:first-child{margin-right:auto;min-width:0;line-height:1.25;font:12px ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.il .lab-doc .md-code pre{margin:0;background:none;border-radius:0;white-space:pre;overflow:auto;overscroll-behavior-inline:contain}
+.il .md-bar button{flex:none;min-height:36px}
+.md-diagram{padding:14px;text-align:center;background:#fbfbf9}
+.il .md-diagram img{width:100%;height:auto}
+.md-code .hljs-comment,.md-code .hljs-quote{color:#70766f;font-style:italic}
+.md-code .hljs-keyword,.md-code .hljs-selector-tag,.md-code .hljs-name{color:#983873}
+.md-code .hljs-string,.md-code .hljs-regexp,.md-code .hljs-attr,.md-code .hljs-addition{color:#176353}
+.md-code .hljs-title,.md-code .hljs-built_in,.md-code .hljs-type,.md-code .hljs-variable{color:#345ba4}
+.md-code .hljs-number,.md-code .hljs-deletion,.md-code .hljs-literal{color:#a74823}
+.il .il-sheet .doc-tools .md-insert{max-width:min(240px,100%);width:auto;padding:6px 10px;border-radius:8px;font-size:13px}
+.il .doc-body,.il .note-block,.il .repo-doc{min-width:0}
+@media(max-width:600px){
+ .il .lab-doc{font-size:14px}
+ .il .lab-doc :is(th,td){padding:8px 10px;min-width:7em;font-size:13px}
+ .il .lab-doc table{line-height:1.65}
+ .il .lab-doc pre{padding:12px}
+ .md-canvas{padding:10px}
+ .md-diagram{padding:6px}
+}

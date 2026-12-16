@@ -4,6 +4,7 @@ import {ArrowUpRight,BookOpen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-r
 import {api} from './client'
 import {Progress} from './GitHub'
 import {Markdown} from './Markdown'
+import {fileURL} from './markdownTree'
 import type {Idea} from './types'
 import type {Project,Readme} from './integration'
 import {branchTitle,codeSummary,readableTitle} from './codeVersions'
@@ -47,7 +48,8 @@ function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;
   return ()=>{live=false}
  },[idea,f.id,meta?.sha,project.at])
  const readme=loaded?.repo===String(f.id)&&loaded.readme?.sha===meta?.sha?loaded.readme:null
- const url='https://github.com/'+f.name+'/blob/'+encodeURIComponent(f.branch)+'/'+(meta?.path||'README.md').split('/').map(encodeURIComponent).join('/')
+ const repo={name:f.name,branch:f.branch,path:meta?.path||'README.md'}
+ const url=fileURL(repo)
  if(!meta)return excerpt?null:<div className="doc-empty"><BookOpen size={24}/><h3>{meta===undefined?'等待首次同步':f.missing.some(x=>x.startsWith('README'))?'README 暂不可用':'仓库暂无 README'}</h3>
   <p>默认分支添加项目说明后，这里会自动更新。也可以在「创意页」里独立撰写。</p></div>
  if(error)return <p className="gh-alert" role="alert">{error}</p>
@@ -56,7 +58,8 @@ function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;
   <div className="doc-tools"><strong><BookOpen size={16}/>{excerpt?'项目说明':meta.path}</strong>
    {excerpt?<button className="il-link" onClick={open}>阅读全文 <ArrowUpRight size={14}/></button>:
     <a href={url} target="_blank" rel="noreferrer">在 GitHub 查看 <ArrowUpRight size={14}/></a>}</div>
-  {readme.body?<div className="doc-body" inert={excerpt||undefined}><Markdown text={excerpt?readme.body.slice(0,1200):readme.body} base={url}/></div>:
+  {readme.body?<div className="doc-body" inert={excerpt||undefined}><Markdown text={excerpt?readme.body.slice(0,1200):readme.body}
+   repo={repo} images={readme.images} excerpt={excerpt}/></div>:
    <p className="doc-hint">{meta.cut?'文件过大，请查看 GitHub 原文。':'README 目前为空。'}</p>}
   {!excerpt&&meta.cut&&readme.body&&<p className="doc-hint">预览仅展示前 100,000 字符，可打开原文查看全部。</p>}
  </div>

@@ -8,7 +8,7 @@ import {practice,download} from './media.ts'
 import {modelRequest,preferences} from './ai.ts'
 import {initHistory,restore,versions} from './history.ts'
 import {deleteIdea,cleanupDeletedFiles} from './deleteIdea.ts'
-import {githubRead,githubWrite,schedule} from './github.ts'
+import {githubRead,githubWrite,githubImage,schedule} from './github.ts'
 import {processPractice,startPracticeAgent} from './practiceAgent.ts'
 import type {User} from '../src/types.ts'
 
@@ -133,7 +133,7 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Referrer-Policy','no-referrer')
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://github.com")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://github.com")
  const host=req.headers.host||''
  ensure(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host),'仅允许本机访问。',403)
  const path=new URL(req.url||'/','http://localhost').pathname
@@ -162,6 +162,8 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  if(path.startsWith('/api/github/')){
   ensure(user,'请先登录。',401)
   ensure(user.role==='owner','仅负责人可以连接 GitHub。',403)
+  const imagePath=path.match(/^\/api\/github\/readme-image\/(\d{1,9})\/([a-f0-9]{64})$/)
+  if(isGet&&imagePath)return githubImage(Number(imagePath[1]),imagePath[2],res)
   if(isGet)return json(res,await githubRead(path))
   ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
   const data=await parse(req,false)
