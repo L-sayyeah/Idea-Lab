@@ -1,41 +1,16 @@
 import {App,Octokit} from 'octokit'
-import {createHash,createCipheriv,createDecipheriv,randomBytes} from 'node:crypto'
-import {clean,ensure,Problem,find,addIdea,ideas} from './store.ts'
+import {randomBytes} from 'node:crypto'
+import {clean,ensure,Problem,ownIdea,addIdea,ideas} from './store.ts'
 import {pool} from './history.ts'
 import {onProjectChange} from './practiceAgent.ts'
 import {clearReadmeCache,currentDoc,serveReadmeImage} from './readmeImages.ts'
 import type {ServerResponse} from 'node:http'
-import type {Branch,Change,CodeInfo,Connection,Feed,Project,Readme,Repository,Page} from '../src/integration.ts'
+import type {Branch,Change,CodeInfo,Feed,Project,Readme,Repository,Page} from '../src/integration.ts'
 import {branchMajor,parseTag,remoteVersions} from '../src/codeVersions.ts'
 
-type Account={kind:'app'|'token'|'public';login:string;token?:string;app?:number;pem?:string;slug?:string;installation?:number}
+import {describe,getAccount,storeAccount,type Account} from './githubAccounts.ts'
 type Client=Pick<Octokit,'request'>
 const settings={userAgent:'IDEA-LAB/1.2',retry:{enabled:false},throttle:{enabled:false},request:{timeout:15000},log:{debug(){},info(){},warn(){},error(){}}}
-const key=()=>createHash('sha256').update('idealab/gh/'+process.env.PAYLOAD_SECRET).digest()
-function seal(account:Account){
- const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(),iv)
- const bytes=Buffer.concat([cipher.update(JSON.stringify(account),'utf8'),cipher.final()])
- return Buffer.concat([iv,cipher.getAuthTag(),bytes]).toString('base64')
-}
-async function getAccount():Promise<Account|null>{
- const row=(await pool.query('SELECT secret FROM lab.account WHERE id=1')).rows[0]
- if(!row)return null
- try{
-  const bytes=Buffer.from(row.secret,'base64')
-  const decipher=createDecipheriv('aes-256-gcm',key(),bytes.subarray(0,12))
-  decipher.setAuthTag(bytes.subarray(12,28))
-  return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString('utf8'))
- }catch{throw new Problem('无法读取授权，请恢复原 PAYLOAD_SECRET 或断开授权。',409)}
-}
-const describe=(a:Account|null):Connection=>({
- login:a?.login||'',kind:a?.kind||'none',
- install:a?.slug?'https://github.com/apps/'+a.slug+'/installations/new':'',
- manage:a?.installation?'https://github.com/settings/installations/'+a.installation:''
-})
-async function storeAccount(account:Account){
- await pool.query('INSERT INTO lab.account(id,secret) VALUES (1,$1) ON CONFLICT(id) DO UPDATE SET secret=EXCLUDED.secret,changed=now()',[seal(account)])
- return describe(account)
-}
 function app(a:Account){
  ensure(a.app&&a.pem,'需要重新注册 GitHub App。')
  return new App({appId:a.app,privateKey:a.pem,Octokit:Octokit.defaults(settings)})
@@ -47,15 +22,30 @@ async function client(a:Account|null):Promise<Client>{
  }
  return new Octokit({...settings,auth:a?.token})
 }
-let pauseUntil=0
-function issue(e:unknown):Problem{
+// The session supplies the account id. No installation, callback or rate
+// limit is shared between local users, even when they track the same repo.
+class SyncState {
+ epoch=0
+ syncing=false
+ pauseUntil=0
+ flows=new Map<string,{session:string;expires:number}>()
+ ongoing=new Map<number,Promise<void>>()
+ retryAt=new Map<number,number>()
+}
+const states=new Map<number,SyncState>()
+function stateFor(account:number){
+ let state=states.get(account)
+ if(!state){state=new SyncState();states.set(account,state)}
+ return state
+}
+function issue(state:SyncState,e:unknown):Problem{
  if(e instanceof Problem)return e
  const err=e as {status?:number;response?:{headers?:Record<string,string>}}
  const h=err.response?.headers
  if(err.status===429||h?.['x-ratelimit-remaining']==='0'||(err.status===403&&h?.['retry-after'])){
   const t=Number(h?.['x-ratelimit-reset'])
   const wait=Number(h?.['retry-after'])
-  pauseUntil=Math.max(pauseUntil,Date.now()+(Number.isFinite(wait)&&wait>0?wait:60)*1000,
+  state.pauseUntil=Math.max(state.pauseUntil,Date.now()+(Number.isFinite(wait)&&wait>0?wait:60)*1000,
     h?.['x-ratelimit-remaining']==='0'&&Number.isFinite(t)?t*1000:0)
   const when=t&&Number.isFinite(t)?new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):''
   return new Problem('GitHub 请求额度已用完。'+(when?'北京时间 '+when+' 后再试。':'请稍后再试。')+'匿名访问时可改用授权账号。',429)
@@ -66,7 +56,6 @@ function issue(e:unknown):Problem{
  if(err.status===422)return new Problem('GitHub 未能识别此次请求，请检查输入或重新授权。',422)
  return new Problem('暂时无法读取 GitHub，请检查网络后重试。已有数据将保留。',502)
 }
-const flows=new Map<string,{session:string;expires:number}>()
 const namePattern=/^[a-z0-9][a-z0-9-]{0,38}$/i
 const repoPattern=/^[a-z0-9_.-]{1,100}$/i
 export function parseRepo(input:unknown){
@@ -162,7 +151,7 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
   b.head=heads.get(b.sha)
  }
  code.iterations={items:ordered.filter(b=>b.major>0),more:branches.more}
- // README is an owner-only cache. Never copy it to team text or the public snapshot.
+ // README is private to this account. Never copy it to team text or the public snapshot.
  const readme=await get<Readme|null>('README · '+row.branch,'/readme',{ref:row.branch},r=>{
   if(!r?.path||!r?.sha)return null
   const source=r.encoding==='base64'?Buffer.from(r.content||'','base64').toString('utf8'):''
@@ -181,21 +170,20 @@ async function put(id:number,read:Awaited<ReturnType<typeof readProject>>,import
   [id,read.feed,read.etags,imported])
  await onProjectChange(id)
 }
-let epoch=0
-const ongoing=new Map<number,Promise<void>>()
-async function refresh(id:number){
+async function refresh(account:number,id:number){
+ const state=stateFor(account)
+ const {ongoing,epoch:revision}=state
  if(ongoing.has(id))return ongoing.get(id)
- const revision=epoch
  const run=async()=>{
-  const current=(await pool.query<Cached>('SELECT * FROM lab.project WHERE idea=$1',[id])).rows[0]
+  const current=(await pool.query<Cached>("SELECT p.* FROM lab.project p JOIN public.ideas i ON i.id=p.idea WHERE p.idea=$1 AND i.account_id=$2",[id,account])).rows[0]
   ensure(current,'请先关联仓库。',404)
   try{
-   const data=await readProject(await getAccount(),current.feed.name,current)
-   if(revision===epoch)await pool.query('UPDATE lab.project SET feed=$1,etags=$2,at=now(),error=NULL WHERE idea=$3 AND feed->>\'id\'=$4',[data.feed,data.etags,id,String(current.feed.id)])
-   if(revision===epoch)await onProjectChange(id)
+   const data=await readProject(await getAccount(account),current.feed.name,current)
+   if(revision===state.epoch)await pool.query('UPDATE lab.project SET feed=$1,etags=$2,at=now(),error=NULL WHERE idea=$3 AND feed->>\'id\'=$4',[data.feed,data.etags,id,String(current.feed.id)])
+   if(revision===state.epoch)await onProjectChange(id)
   }catch(e){
-   const fail=issue(e)
-   if(revision===epoch)await pool.query('UPDATE lab.project SET error=$1 WHERE idea=$2',[fail.message,id])
+   const fail=issue(state,e)
+   if(revision===state.epoch)await pool.query('UPDATE lab.project SET error=$1 WHERE idea=$2',[fail.message,id])
    throw fail
   }
  }
@@ -203,41 +191,47 @@ async function refresh(id:number){
  ongoing.set(id,job)
  return job
 }
-let syncing=false
-const retryAt=new Map<number,number>()
-export function schedule(){
- async function check(){
-  if(syncing||Date.now()<pauseUntil)return
-  syncing=true
-  try{
-   const due=await pool.query(`SELECT p.idea FROM lab.project p JOIN public.ideas i ON i.id=p.idea
-    WHERE NOT i.archived AND (NOT (p.feed ? 'branches') OR
-     p.at<=now()-CASE WHEN p.feed->>'intervalMinutes'='5' THEN interval '5 minutes' ELSE interval '15 minutes' END)
-    ORDER BY p.at`)
-   for(const row of due.rows){
-    if(Date.now()<(retryAt.get(row.idea)||0))continue
-    try{await refresh(row.idea);retryAt.delete(row.idea)}catch(e){
-     const status=issue(e).status
-     retryAt.set(row.idea,Date.now()+(status===502?60000:300000))
-     if(status===429)break
-    }
+async function check(account:number,ideas:number[]){
+ const state=stateFor(account)
+ if(state.syncing||Date.now()<state.pauseUntil)return
+ state.syncing=true
+ try{
+  for(const id of ideas){
+   if(Date.now()<(state.retryAt.get(id)||0))continue
+   try{await refresh(account,id);state.retryAt.delete(id)}catch(e){
+    const status=e instanceof Problem?e.status:502
+    state.retryAt.set(id,Date.now()+(status===502?60000:300000))
+    if(status===429)break
    }
-  }finally{syncing=false}
+  }
+ }finally{state.syncing=false}
+}
+export function schedule(){
+ async function due(){
+  // Public links can exist without a saved credential.
+  const result=await pool.query(`SELECT i.account_id,array_agg(p.idea ORDER BY p.at) AS ids
+   FROM lab.project p JOIN public.ideas i ON i.id=p.idea
+   WHERE NOT i.archived AND (NOT (p.feed ? 'branches') OR
+    p.at<=now()-CASE WHEN p.feed->>'intervalMinutes'='5' THEN interval '5 minutes' ELSE interval '15 minutes' END)
+   GROUP BY i.account_id`)
+  await Promise.all(result.rows.map(row=>check(row.account_id,row.ids)))
  }
- const tick=()=>check().catch(()=>console.warn('GitHub sync deferred'))
+ const tick=()=>due().catch(()=>console.warn('GitHub sync deferred'))
  setTimeout(tick,5000).unref()
  setInterval(tick,30000).unref()
 }
-export async function githubImage(idea:number,id:string,res:ServerResponse){
+export async function githubImage(account:number,idea:number,id:string,res:ServerResponse){
+ const state=stateFor(account)
  try{
-  return await serveReadmeImage(idea,id,res,async()=>client(await getAccount()))
- }catch(e){throw issue(e)}
+  return await serveReadmeImage(account,idea,id,res,async()=>client(await getAccount(account)))
+ }catch(e){throw issue(state,e)}
 }
-export async function githubRead(path:string){
- if(path==='/api/github/status')return describe(await getAccount())
+export async function githubRead(account:number,path:string){
+ const {ongoing,retryAt,pauseUntil}=stateFor(account)
+ if(path==='/api/github/status')return describe(await getAccount(account))
  const document=path.match(/^\/api\/github\/readme\/(\d+)$/)
  if(document){
-  const {repo,readme,index}=await currentDoc(Number(document[1]))
+  const {repo,readme,index}=await currentDoc(account,Number(document[1]))
   return {repo,readme:readme?{...readme,images:index?.images}:null}
  }
  if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
@@ -245,21 +239,24 @@ export async function githubRead(path:string){
   COALESCE((SELECT jsonb_agg(jsonb_build_object('major',m.major,'title',m.title,'sha',m.sha,'at',m.at) ORDER BY m.major DESC)
    FROM lab.code_marks m WHERE m.idea=p.idea AND m.repo_id=(p.feed->>'id')::bigint),'[]'::jsonb) marks
   FROM lab.project p JOIN public.ideas i ON i.id=p.idea
-  LEFT JOIN lab.practice_agents a ON a.idea=p.idea AND a.repo_id=(p.feed->>'id')::bigint`)).rows.map(row=>({
+  LEFT JOIN lab.practice_agents a ON a.idea=p.idea AND a.repo_id=(p.feed->>'id')::bigint WHERE i.account_id=$1`,[account])).rows.map(row=>({
    ...row,syncing:ongoing.has(row.idea),
    nextAt:new Date(Math.max(row.at.getTime()+(row.feed.intervalMinutes||15)*60000,retryAt.get(row.idea)||0,pauseUntil)).toISOString()
   }))
  throw new Problem('没有这个接口。',404)
 }
-export async function githubWrite(path:string,data:any,session:string,host:string){
+export async function githubWrite(account:number,path:string,data:any,session:string,host:string){
+ const state=stateFor(account)
+ const {retryAt,flows}=state
  try{
+  if(path==='/api/github/link'&&data.id!==undefined||['mark','unmark','unlink','sync'].some(op=>path==='/api/github/'+op))await ownIdea(account,data.id)
   if(path==='/api/github/disconnect'){
-   epoch++;flows.clear();retryAt.clear();pauseUntil=0
-   clearReadmeCache()
-   await pool.query('WITH clear AS (DELETE FROM lab.project) DELETE FROM lab.account')
+   state.epoch++;flows.clear();retryAt.clear();state.pauseUntil=0
+   clearReadmeCache(account)
+   await pool.query('WITH clear AS (DELETE FROM lab.project USING public.ideas i WHERE i.id=idea AND i.account_id=$1) DELETE FROM lab.github_accounts WHERE account=$1',[account])
    return describe(null)
   }
-  const a=await getAccount()
+  const a=await getAccount(account)
   if(path==='/api/github/start'){
    ensure(!a,'请先断开旧账号。')
    const state=randomBytes(32).toString('hex')
@@ -280,14 +277,14 @@ export async function githubWrite(path:string,data:any,session:string,host:strin
    const result=await new Octokit(settings).request('POST /app-manifests/{code}/conversions',{code})
    const m=result.data
    ensure(m.pem&&m.slug&&m.owner&&'login' in m.owner&&m.owner.login,'应用注册信息不完整。')
-   return storeAccount({kind:'app',login:m.owner.login,pem:m.pem,app:m.id,slug:m.slug})
+   return await storeAccount(account,{kind:'app',login:m.owner.login,pem:m.pem,app:m.id,slug:m.slug})
   }
   if(path==='/api/github/installed'){
    ensure(a?.kind==='app','请先注册 GitHub App。')
    const {data:rows}=await app(a).octokit.request('GET /app/installations')
    const found=rows.find(i=>i.account&&'login' in i.account&&i.account.login.toLowerCase()===a.login.toLowerCase()&&!i.suspended_at)
    ensure(found,'还未检测到该账号的安装，请在 GitHub 完成安装后重试。')
-   return storeAccount({...a,installation:found.id})
+   return await storeAccount(account,{...a,installation:found.id})
   }
   if(path==='/api/github/connect'){
    ensure(!a,'请先断开当前账号。')
@@ -295,28 +292,27 @@ export async function githubWrite(path:string,data:any,session:string,host:strin
    if(token){
     ensure(/^github_pat_[a-zA-Z0-9_]+$/.test(token),'仅支持细粒度个人访问令牌。')
     const user=(await new Octokit({...settings,auth:token}).request('GET /user')).data
-    return storeAccount({kind:'token',token,login:user.login})
+    return await storeAccount(account,{kind:'token',token,login:user.login})
    }
    const username=clean(data.username,39,true)
    ensure(namePattern.test(username),'GitHub 用户名格式无效。')
    const profile=(await new Octokit(settings).request('GET /users/{username}',{username})).data
-   return storeAccount({kind:'public',login:profile.login})
+   return await storeAccount(account,{kind:'public',login:profile.login})
   }
   if(path==='/api/github/repos'){
    ensure(a,'请先关联账号。')
    const page=Number(data.page||1)
    ensure(Number.isInteger(page)&&page>0&&page<=500,'页数无效。')
-   return repositoryList(a,page)
+   return await repositoryList(a,page)
   }
   if(path==='/api/github/link'){
-   if(data.id)await find('ideas',Number(data.id))
    const read=await readProject(a,clean(data.name,250,true))
    const f=read.feed
-   const id=data.id?Number(data.id):Number((await addIdea({description:f.description||'GitHub · '+f.name,title:f.name.split('/')[1].slice(0,100),tags:['GitHub']})).id)
-   epoch++
+   const id=data.id?Number(data.id):Number((await addIdea(account,{description:f.description||'GitHub · '+f.name,title:f.name.split('/')[1].slice(0,100),tags:['GitHub']})).id)
+   state.epoch++
    await put(id,read,!data.id)
    retryAt.delete(id)
-   return (await ideas(id))[0]
+   return (await ideas(account,id))[0]
   }
   if(path==='/api/github/mark'||path==='/api/github/unmark'){
    const {id,repo,major,sha}=data
@@ -338,18 +334,17 @@ export async function githubWrite(path:string,data:any,session:string,host:strin
    return {ok:true}
   }
   if(path==='/api/github/unlink'){
-   epoch++
-   clearReadmeCache()
+   state.epoch++
+   clearReadmeCache(account)
    retryAt.delete(Number(data.id))
    await pool.query('DELETE FROM lab.project WHERE idea=$1',[Number(data.id)])
    return {ok:true}
   }
   if(path==='/api/github/sync'){
-   await refresh(Number(data.id))
+   await refresh(account,Number(data.id))
    retryAt.delete(Number(data.id))
    return {ok:true}
   }
   throw new Problem('没有这个接口。',404)
- }catch(e){throw issue(e)}
+ }catch(e){throw issue(state,e)}
 }
-

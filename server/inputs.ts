@@ -1,0 +1,59 @@
+import {ensure,Problem} from './store.ts'
+
+// Only transport fields explicitly used by the endpoint reach application code.
+// Actor, ownership, role, file paths, snapshots and sync state never come from clients.
+const fields:Record<string,string>={
+ '/api/setup':'email password name samples','/api/register':'name email password','/api/login':'email password','/api/logout':'',
+ '/api/logout-others':'','/api/password':'current password','/api/users':'name email password','/api/examples':'',
+ '/api/ideas':'title description tags art','/api/ideas/:id':'title description tags art stage archived notebook expectedNotebook',
+ '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
+ '/api/ideas/:id/showcase':'action title intro body cover demo source',
+ '/api/ideas/:id/agent':'action repo version draft edit mode confirmAuto useModel consent revision',
+ '/api/journal':'body at idea','/api/journal/:id':'body at idea version','/api/journal/:id/delete':'confirmId version',
+ '/api/ai':'revision consent text','/api/models/:op':'revision provider model base key',
+ '/api/github/start':'','/api/github/finish':'state code','/api/github/installed':'','/api/github/disconnect':'',
+ '/api/github/connect':'token username','/api/github/repos':'page','/api/github/link':'id name',
+ '/api/github/mark':'id repo major sha title','/api/github/unmark':'id repo major sha',
+ '/api/github/sync':'id','/api/github/unlink':'id repo'
+}
+const numeric=new Set(['id','repo','page','major','confirmId','art','idea','cover'])
+const flag=new Set(['samples','consent','archived','confirmAuto','useModel'])
+const text=(v:unknown)=>typeof v==='string'&&!v.includes('\0')&&v.isWellFormed()
+const plain=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype
+export function validateBody(path:string,data:unknown){
+ const route=path.replace(/^\/api\/models\/(?:list|test|save|disable|delete)$/,'/api/models/:op')
+  .replace(/^\/api\/(ideas|journal)\/[1-9]\d{0,9}(?=\/|$)/,'/api/$1/:id')
+ if(route==='/api/ideas/:id/experiments'){
+  ensure(data instanceof FormData,'附件请求格式不正确。')
+  const seen=new Set<string>()
+  for(const [k,v] of data){
+   if(k==='files')ensure(v instanceof File,'附件格式不正确。')
+   else{
+    ensure(['method','result','next','link'].includes(k)&&!seen.has(k)&&text(v),'实践字段格式不正确。')
+    seen.add(k)
+   }
+  }
+  return
+ }
+ ensure(Object.hasOwn(fields,route),'没有这个接口。',404)
+ ensure(plain(data),'请求格式不正确。')
+ const allowed=fields[route].split(' ').filter(Boolean)
+ for(const [key,value] of Object.entries(data)){
+  ensure(allowed.includes(key),'请求包含不允许的字段。')
+  if(value===null&&(key==='idea'||key==='cover'))continue
+  if(key==='tags')ensure(Array.isArray(value)&&value.length<=12&&value.every(text),'标签格式不正确。')
+  else if(key==='edit')ensure(plain(value)&&Object.entries(value).every(([k,v])=>['method','result','next'].includes(k)&&text(v)),'编辑内容格式不正确。')
+  else if(flag.has(key))ensure(typeof value==='boolean','选项格式不正确。')
+  else if(numeric.has(key)||(key==='version'&&!route.endsWith('/agent'))||(key==='expected'&&route.endsWith('/restore'))){
+   ensure(Number.isSafeInteger(value),'编号格式不正确。')
+  }else ensure(text(value),'文字字段格式不正确。')
+ }
+ if(path==='/api/github/connect')ensure(!!data.token!==!!data.username,'请只选择一种关联方式。')
+ if(route==='/api/ideas/:id')ensure(Object.keys(data).some(k=>k!=='expectedNotebook'),'没有可保存的更改。')
+}
+export function readJson(input:Buffer){
+ try{
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(input)
+  return JSON.parse(raw)
+ }catch{throw new Problem('无法读取请求内容。')}
+}

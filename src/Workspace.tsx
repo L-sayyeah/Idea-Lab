@@ -16,6 +16,7 @@ import Models from './ModelPanel'
 import {coverPath} from './art'
 import './studio.css'
 import {GitHubPanel,HistoryPanel} from './GitHub'
+import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
 import type {Project} from './integration'
@@ -53,7 +54,7 @@ function Stage({idea}: {idea: Idea}) {
   </span>
 }
 
-function Header({user,publicUrl,onLogout,onSettings,models,github}: Props&{models:()=>void;github:()=>void}) {
+function Header({user,publicUrl,onLogout,onSettings,models,github,journal}: Props&{journal:boolean;models:()=>void;github:()=>void}) {
   const [menu,setMenu] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -79,12 +80,13 @@ function Header({user,publicUrl,onLogout,onSettings,models,github}: Props&{model
       <a href="#library" className="il-brand" aria-label="IDEA LAB 创意库">
         <img alt="" src="/art/mark.svg" width="31" height="31"/>Idea Lab
       </a>
-      <a href="#library" className="studio-section">创意库</a>
-      <a className="il-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer">
+      <a href="#library" className="studio-section" aria-current={journal?undefined:'page'}>创意库</a>
+      <a href="#journal" className="journal-link" aria-current={journal?'page':undefined} aria-label="开发日志"><span>开发</span>日志</a>
+      {publicUrl&&<a className="il-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer">
         作品集 <ArrowUpRight size={17}/>
-      </a>
+      </a>}
       <div className="studio-nav">
-       {user.role==='owner'&&<button aria-label="GitHub" title="GitHub" onClick={github}><Github size={17}/><span>GitHub</span></button>}
+       <button aria-label="GitHub" title="GitHub" onClick={github}><Github size={17}/><span>GitHub</span></button>
        <button aria-label="AI 模型" title="AI 模型" onClick={models}><SlidersHorizontal size={16}/><span>AI 模型</span></button>
       </div>
       <div className="il-user" ref={container}>
@@ -94,7 +96,7 @@ function Header({user,publicUrl,onLogout,onSettings,models,github}: Props&{model
           <ChevronDown size={14}/>
         </button>
         {menu && <div className="il-menu" id="il-user-menu">
-          <div className="il-person"><strong>{user.name}</strong><small>{user.email}</small></div>
+          <div className="il-person"><strong>{user.name} · 个人空间</strong><small>{user.email}</small></div>
           <button onClick={() => {setMenu(false);models()}}><SlidersHorizontal size={16}/>模型配置</button>
           <button onClick={() => { setMenu(false); onSettings() }}><Settings size={16}/>账号设置</button>
           <button onClick={() => { setMenu(false); onLogout() }}><LogOut size={16}/>退出登录</button>
@@ -116,9 +118,9 @@ function Attachment({file}: {file: Asset}) {
   </a>
 }
 
-function Details({idea,publicUrl,edit,update,busy,owner,open,project,changed,saved,models}: {
+function Details({idea,publicUrl,edit,update,busy,open,project,changed,saved,models}: {
   saved:(item:Idea,message:string)=>void;models:()=>void
-  owner:boolean;open:(mode:'link'|'versions')=>void;project?:Project;changed:()=>void
+  open:(mode:'link'|'versions')=>void;project?:Project;changed:()=>void
   idea: Idea; publicUrl:string; edit:(kind: Editor) => void;
   update:(changes: Partial<Idea>,message: string) => void; busy:boolean
 }) {
@@ -128,22 +130,23 @@ function Details({idea,publicUrl,edit,update,busy,owner,open,project,changed,sav
     <div className="il-toolbar">
       <a href="#library" className="il-link" aria-label="返回创意库"><ArrowLeft size={17}/><span>创意库</span></a>
       <div className="il-actions">
-        {owner&&<button className="il-link" aria-label="版本历史" onClick={()=>open('versions')}><History size={16}/>历史</button>}
+        <button className="il-link" aria-label="版本历史" onClick={()=>open('versions')}><History size={16}/>历史</button>
         {!idea.archived && <button className="il-link" disabled={busy} onClick={() => edit('edit')}><Pencil size={15}/>编辑</button>}
         <button className="il-link" disabled={busy}
           onClick={() => update({archived: !idea.archived},idea.archived ? '已恢复创意' : '已归档，可随时恢复')}>
           {idea.archived ? <><ArchiveRestore size={16}/>恢复</> : <><Archive size={16}/>归档</>}
         </button>
-        {owner && <button className="il-link il-danger" disabled={busy} onClick={() => edit('delete')}>
+        <button className="il-link il-danger" disabled={busy} onClick={() => edit('delete')}>
           <Trash2 size={15}/>删除
-        </button>}
+        </button>
       </div>
     </div>
     <section className="il-overview">
       <div>
         <div className="il-meta">
           <Stage idea={idea}/>
-          {posted && <a href={publicUrl+'/works/'+idea.showcase!.slug+'/'} target="_blank" rel="noopener noreferrer">
+          {posted && !publicUrl && <span>已发布</span>}
+          {posted && publicUrl && <a href={publicUrl+'/works/'+idea.showcase!.slug+'/'} target="_blank" rel="noopener noreferrer">
             已发布 <ArrowUpRight size={14}/>
           </a>}
           <time dateTime={idea.createdAt}>{dateText(idea.createdAt)} 创建</time>
@@ -170,13 +173,13 @@ function Details({idea,publicUrl,edit,update,busy,owner,open,project,changed,sav
         <button className="il-btn" disabled={busy} onClick={() => edit('publish')}>
           <ExternalLink size={16}/>{posted ? '管理作品' : idea.showcase ? '继续编辑作品' : '整理为作品'}
         </button>}
-      {owner&&!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
+      {!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
       {!idea.archived && <button className="il-link il-ai" disabled={busy} onClick={() => edit('ai')}><Sparkles size={16}/>帮我整理</button>}
     </div>
-    <ProjectPages key={idea.id} idea={idea} project={owner?project:undefined} changed={changed} write={()=>edit('notebook')}/>
+    <ProjectPages key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
     <section className="il-history" id="practice">
       <h2>实践记录 <span>{String(idea.experiments.length).padStart(2,'0')}</span></h2>
-      {owner&&project&&!idea.archived&&<PracticeAssistant key={idea.id+'-'+project.feed.id} project={project}
+      {project&&!idea.archived&&<PracticeAssistant key={idea.id+'-'+project.feed.id} project={project}
        changed={changed} saved={saved} models={models}/>}
       {!idea.experiments.length && (!project||idea.archived) && <p className="il-muted">还没有实践记录。{!idea.archived && '尝试过的做法和遇到的问题都可以记在这里。'}</p>}
       <ol>
@@ -204,7 +207,6 @@ function currentId() {
 }
 
 export default function Workspace(props: Props) {
-  const owner=props.user.role==='owner'
   const [models,configure]=useState(false),[modelRevision,bump]=useState(0)
   const [grid,layout]=useState(true)
   const quick=useRef<HTMLDialogElement>(null)
@@ -222,7 +224,7 @@ export default function Workspace(props: Props) {
   const projectRequest=useRef(0)
   function refreshProjects(){
     const token=++projectRequest.current
-    if(owner)void api<Project[]>('/api/github/projects').then(items=>{
+    void api<Project[]>('/api/github/projects').then(items=>{
       if(projectRequest.current===token)setProjects(items)
     }).catch(e=>{if(projectRequest.current===token)setError(e.message)})
   }
@@ -230,11 +232,12 @@ export default function Workspace(props: Props) {
     open(null)
     const previous=resume
     setResume(null)
-    sessionStorage.removeItem('lab-link-idea')
+    sessionStorage.removeItem('lab-link-idea-'+props.user.id)
     if(location.hash==='#github')location.hash=previous?'idea/'+previous:'library'
   }
   const [ideas,setIdeas] = useState<Idea[] | null>(null)
   const [id,setId] = useState<number | null>(null)
+  const [journal,setJournal]=useState(false)
   const [filter,setFilter] = useState<Filter>('all')
   const [query,setQuery] = useState('')
   const [capture,setCapture] = useState('')
@@ -274,23 +277,24 @@ export default function Workspace(props: Props) {
     refreshProjects()
     const params=new URLSearchParams(location.search)
     const callback=params.has('state')||params.has('installation_id')||params.has('setup_action')
-    if(owner&&(callback||location.hash==='#github')){
-      const old=callback?Number(sessionStorage.getItem('lab-link-idea'))||null:null
+    if(callback||location.hash==='#github'){
+      const old=callback?Number(sessionStorage.getItem('lab-link-idea-'+props.user.id))||null:null
       setResume(old)
       open(old?'link':'import')
     }
     function route() {
       setId(currentId())
+      setJournal(location.hash==='#journal')
       if(location.hash==='#models')configure(true)
-      if(owner&&location.hash==='#github')open('import')
+      if(location.hash==='#github')open('import')
       window.scrollTo(0,0)
     }
     route()
-    layout(localStorage.getItem('idea-lab-layout')!=='list')
+    layout(localStorage.getItem('idea-lab-layout-'+props.user.id)!=='list')
     const shortcut=(event:KeyboardEvent)=>{
       if(event.ctrlKey||event.altKey||event.metaKey||event.defaultPrevented||document.querySelector('dialog[open]')||currentId())return
       if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable]'))return
-      if(event.key==='n'||event.key==='N'){event.preventDefault();quickAdd()}
+      if(event.key==='n'||event.key==='N'){event.preventDefault();if(location.hash==='#journal')document.querySelector<HTMLButtonElement>('.journal-new')?.click();else quickAdd()}
       if(event.key==='/'){event.preventDefault();document.querySelector<HTMLInputElement>('.il-search input')?.focus()}
     }
     document.addEventListener('keydown',shortcut)
@@ -373,15 +377,16 @@ export default function Workspace(props: Props) {
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
   return <div className="il">
-    <Header {...props} models={()=>configure(true)} github={()=>open('import')}/>
+    <Header {...props} journal={journal} models={()=>configure(true)} github={()=>open('import')}/>
     {error && <div className="il-wrap il-error" role="alert">
       <CloudOff size={18}/><span>{error}</span>
       {ideas === null ? <button className="il-link" onClick={load}>重试</button> :
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
     {ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
+      journal ? <main className="il-wrap journal-page"><Journal ideas={ideas}/></main> :
       id !== null ? (selected ?
-        <Details idea={selected} publicUrl={props.publicUrl} busy={busy} owner={owner} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
+        <Details idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
           models={()=>configure(true)} saved={received}
           edit={kind => setPopup({kind,idea:selected})}
           update={(data,message) => void save('/api/ideas/'+id,data,message)}/> :
@@ -419,7 +424,7 @@ export default function Workspace(props: Props) {
             </div>
             <div className="switch-layout">
              {[true,false].map(show=><button key={String(show)} aria-label={show?'画廊视图':'列表视图'} title={show?'画廊视图':'列表视图'}
-              aria-pressed={grid===show} onClick={()=>{layout(show);localStorage.setItem('idea-lab-layout',show?'grid':'list')}}>
+              aria-pressed={grid===show} onClick={()=>{layout(show);localStorage.setItem('idea-lab-layout-'+props.user.id,show?'grid':'list')}}>
               {show?<LayoutGrid size={16}/>:<List size={18}/>}</button>)}
             </div>
           </div>
@@ -452,13 +457,13 @@ export default function Workspace(props: Props) {
         </section>
       </main>}
     {flash && <div role="status" className="il-toast"><CircleCheck size={18}/>{flash}</div>}
-    {owner&&(mode==='import'||mode==='link')&&ideas&&<GitHubPanel idea={mode==='link'?ideas.find(i=>i.id===(resume||id)):undefined}
+    {(mode==='import'||mode==='link')&&ideas&&<GitHubPanel account={props.user.id} idea={mode==='link'?ideas.find(i=>i.id===(resume||id)):undefined}
       close={closeIntegration} linked={item=>{closeIntegration();refreshProjects();if(item){received(item,'已关联 GitHub');location.hash='idea/'+item.id}}}/>}
-    {owner&&mode==='versions'&&selected&&<HistoryPanel idea={selected} close={closeIntegration}
+    {mode==='versions'&&selected&&<HistoryPanel idea={selected} close={closeIntegration}
       linked={item=>{closeIntegration();if(item)received(item,'已恢复为新版本')}}/>}
     {popup && editorProps && <>
       {popup.kind === 'edit' && <IdeaEditor {...editorProps}/>}
-      {owner && popup.kind === 'delete' && <DeleteIdeaDialog idea={popup.idea} close={editorProps.close}
+      {popup.kind === 'delete' && <DeleteIdeaDialog idea={popup.idea} close={editorProps.close}
         repository={projects.find(p=>p.idea===popup.idea.id)?.feed.name}
         manage={()=>setPopup({kind:'publish',idea:popup.idea})} removed={removed}/>}
       {popup.kind === 'notebook' && <NotebookEditor {...editorProps}/>}

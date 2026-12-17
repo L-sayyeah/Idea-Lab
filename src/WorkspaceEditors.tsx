@@ -110,6 +110,7 @@ export function DeleteIdeaDialog({idea,repository,close,manage,removed}:{
   {live ? <p className="il-copy">这条创意已发布到作品集。请先在「管理作品」中撤下作品，再回来删除创意。</p> :
    <div className="il-delete-copy">
     <p>创意正文、实践记录、附件、版本历史{idea.showcase?'和作品草稿':''}将从工作区永久删除。<strong>此操作无法撤销。</strong></p>
+    <p className="il-hint">关联的开发日志会保留在工作区，并解除与此创意的关联。</p>
     {repository&&<p className="il-hint">将停止同步并清除本地版本标记。GitHub 上的 {repository} 仓库和提交不受影响。</p>}
    </div>}
  </Sheet>
@@ -143,7 +144,7 @@ export function NotebookEditor({idea,close,saved}:Props){
  return <Sheet title="编辑创意页" close={close} busy={task.busy} error={task.error} submit={submit} wide
   footer={<><button type="button" className="il-link" onClick={()=>show(!preview)}><Eye size={16}/>{preview?'继续编辑':'预览'}</button>
    <button className="il-btn il-primary" disabled={text===idea.notebook}><Save size={16}/>保存创意页</button></>}>
-  <p className="doc-hint">工作区成员可查看和编辑。保存会记录版本，GitHub 同步不会改动这里。</p>
+  <p className="doc-hint">仅你的账号可查看和编辑。保存会记录版本，GitHub 同步不会改动这里。</p>
   {preview?<Markdown text={text||'还没有正文。'}/>:<>
    <textarea ref={input} className="doc-editor" aria-label="创意页正文" autoFocus rows={15} maxLength={50000} value={text}
     placeholder={'用自己的方式记录这个项目。支持 Markdown。\n\n## 为什么做\n\n## 设计思路\n\n## 下一步\n- [ ] 第一次验证'}
@@ -319,7 +320,7 @@ export function PublishEditor({idea,owner,publicUrl,close,saved}: Props & {owner
     </>}>
     {mode === 'edit' ? <>
       <p className="il-hint">
-        {draft?.live ? <><a href={publicUrl+'/works/'+draft.slug+'/'} target="_blank" rel="noopener noreferrer">查看已发布版本 ↗</a>　保存草稿不会影响已发布的内容。</> :
+        {draft?.live ? <>{publicUrl?<a href={publicUrl+'/works/'+draft.slug+'/'} target="_blank" rel="noopener noreferrer">查看已发布版本 ↗</a>:'作品集仅在主机上预览。'}　保存草稿不会影响已发布的内容。</> :
           '只发布这里选定的封面和填入的内容。实践记录与其他附件保留在工作区。'}
       </p>
       <label>公开标题<input required value={title} maxLength={100} onChange={e => setTitle(e.target.value)}/></label>
@@ -341,7 +342,7 @@ export function PublishEditor({idea,owner,publicUrl,close,saved}: Props & {owner
         <label>源码地址（选填）<input type="url" maxLength={2048} placeholder="https://" value={source} onChange={e => setSource(e.target.value)}/></label>
       </div>
     </> : mode === 'preview' ? <>
-      <p className="il-hint">{canPublish ? '请确认封面、文字和外链都可以对外公开。' : owner ? '请先恢复归档或将创意标记为已验证。' : '请保存草稿，交由负责人确认发布。'}</p>
+      <p className="il-hint">{canPublish ? '请确认封面、文字和外链都可以对外公开。' : owner ? '请先恢复归档或将创意标记为已验证。' : '草稿仅保存在你的个人空间，不会对外发布。'}</p>
       <article className="il-preview">
         <img alt="公开封面" src={covers.find(item => item.id === cover)?.src}/>
         <h2>{title}</h2><p>{intro}</p>

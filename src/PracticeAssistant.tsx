@@ -11,8 +11,8 @@ import './practice.css'
 
 const modes={review:'自动起草',auto:'自动记录',off:'已关闭'}
 const tips={
- review:'同步后合并近期变化，生成一份仅负责人可见的草稿。',
- auto:'将新变化直接记入实践，工作区成员都可见。仅按本地规则整理，已有草稿仍由你处理。',
+ review:'同步后合并近期变化，生成一份仅自己可见的草稿。',
+ auto:'将新变化直接记入实践，仅你的账号可见。仅按本地规则整理，已有草稿仍由你处理。',
  off:'停止整理，保留已有草稿和记录。重新开启时会检查最近的变化。'
 }
 const when=(s:string)=>new Date(s).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
@@ -73,7 +73,7 @@ function Edit({draft,submit,close}:SheetTask&{draft:PracticeDraft}){
  const [values,set]=useState({method:draft.method,result:draft.result,next:draft.next})
  return <Sheet {...task} title="核对实践记录" close={close} submit={()=>void task.run(()=>submit('accept',{edit:values}))}
   footer={<button className="il-btn il-primary"><Check size={15}/>确认记录</button>}>
-  <p className="il-hint">保存后工作区成员可见，变更来源会一并保留。</p>
+  <p className="il-hint">保存后仅你的账号可见，变更来源会一并保留。</p>
   {(['method','result','next'] as const).map(k=><label key={k}>
    {{method:'做了什么',result:'结果如何',next:'下一步（选填）'}[k]}
    <textarea rows={k==='result'?4:2} value={values[k]} required={k!=='next'} maxLength={10000}
@@ -121,7 +121,7 @@ export function PracticeAssistant({project,changed,saved,models}:Props){
     <EvidenceList sources={d.sources}/>
     {d.notice&&<p className="practice-note">{d.notice} {s.modelRevision&&!d.pending&&
       <button className="il-link" disabled={task.busy} onClick={()=>run('retry')}>重试</button>}</p>}
-    <small className="practice-note">确认后，记录和来源对工作区成员可见。</small>
+    <small className="practice-note">确认后，记录和来源仅你的账号可见。</small>
     <div className="practice-actions">
      <button className="il-btn il-primary" disabled={task.busy} onClick={()=>run('accept')}>
       {task.busy?<LoaderCircle className="il-spin" size={15}/>:<Check size={15}/>}确认记录

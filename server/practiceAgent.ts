@@ -31,7 +31,7 @@ function queueDraft(s:State,events:Evidence[]){
 }
 async function configure(s:State,data:any,user:number){
  ensure(['off','auto','review'].includes(data.mode),'请重新选择记录方式。')
- if(data.mode==='auto')ensure(data.confirmAuto===true,'请确认将新变化直接记入团队实践。')
+ if(data.mode==='auto')ensure(data.confirmAuto===true,'请确认将新变化直接记入个人实践。')
  delete s.warning
  delete s.account
  delete s.modelRevision
@@ -58,7 +58,8 @@ export async function processPractice(id:number,command?:{user:number;data:any})
  try{
   await c.query('BEGIN')
   const row=(await c.query(`SELECT p.feed,i.archived FROM public.ideas i JOIN lab.project p ON i.id=p.idea
-   WHERE i.id=$1 FOR UPDATE OF i,p`,[id])).rows[0]
+   WHERE i.id=$1
+    AND ($2::integer IS NULL OR i.account_id=$2) FOR UPDATE OF i,p`,[id,command?.user??null])).rows[0]
   if(!row||row.archived){
    ensure(!command,'创意已归档或仓库已解除关联。',409)
    await c.query('COMMIT')
@@ -131,7 +132,7 @@ async function work(){
  while(true){
   const next=(await pool.query(`SELECT a.idea,a.repo_id,a.state FROM lab.practice_agents a
    JOIN public.ideas i ON i.id=a.idea JOIN lab.project p ON p.idea=a.idea
-   WHERE NOT i.archived AND a.state#>>'{draft,pending}'='true' AND a.state->>'mode'='review'
+   WHERE NOT i.archived AND i.account_id::text=a.state->>'account' AND a.state#>>'{draft,pending}'='true' AND a.state->>'mode'='review'
     AND p.feed->>'id'=a.repo_id::text AND p.feed->>'private'=a.state->>'privateRepo'
    ORDER BY a.state#>>'{draft,at}' LIMIT 1`)).rows[0]
   if(!next)return
@@ -144,7 +145,7 @@ async function work(){
   // Re-check consent immediately before the only outbound request.
   const valid=async()=>!!(await pool.query(`SELECT 1 FROM lab.practice_agents a WHERE EXISTS(
    SELECT 1 `+consistent+` AND EXISTS(SELECT 1 FROM lab.model_settings m
-    WHERE m.account=$4 AND m.revision=$5))`,[...keys,s.account,s.modelRevision])).rowCount
+    WHERE m.account=$4 AND m.account=i.account_id AND m.revision=$5))`,[...keys,s.account,s.modelRevision])).rowCount
   try{
    const input=JSON.stringify(draft.sources.slice(0,16).map(({kind,title})=>({kind,title})))
    const summary=await practiceModel(s.account!,s.modelRevision!,s.privateRepo,input,valid)

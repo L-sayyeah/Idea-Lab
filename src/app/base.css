@@ -39,6 +39,13 @@ main.gate{min-height:100dvh;padding:16px;background:#fbfaf8}
 .gate .gate-action:disabled{opacity:.6;cursor:wait}
 .gate .gate-action:hover{background:#393b36}
 .gate [role=alert]{color:#a62f16;font-size:14px}
+.gate .gate-switch{display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;margin-top:18px}
+.gate .gate-switch a{color:var(--teal);font-weight:600;min-height:36px;padding:0 4px}
+.gate .gate-switch a:hover{text-decoration:underline;text-underline-offset:4px}
+.gate .gate-intro{margin:8px 0 0;font-size:14px}
+.gate .gate-register{margin-block:88px 44px}
+.gate .gate-register form{margin-top:23px;gap:15px}
+.gate .gate-register .gate-switch{margin-top:12px}
 .gate-loading{min-height:100vh;display:grid;justify-content:center;align-content:center;justify-items:center;gap:18px}
 .gate-dialog{width:min(490px,94%);max-height:91dvh;color:#22231f;background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 24px 90px #17181527}
 .gate-dialog::backdrop{background:#23242059;backdrop-filter:blur(6px)}
@@ -65,6 +72,10 @@ main.gate{min-height:100dvh;padding:16px;background:#fbfaf8}
  .gate-copy p{font-size:13px;margin-top:4px}
  .gate-form{width:min(90%,440px);margin:clamp(32px,5vh,54px) auto}
  .gate-label{margin-bottom:9px}
+ .gate .gate-register{margin-block:26px 15px}
+ .gate-landing:has(.gate-register) .gate-visual{height:160px;min-height:0}
+ .gate-landing:has(.gate-register) .gate-copy{bottom:16px}
+ .gate-landing:has(.gate-register) .gate-copy p{display:none}
  .gate h2{font-size:28px}
  .gate form{margin-top:24px;gap:18px}
  .gate input:not([type=checkbox]){font-size:16px}

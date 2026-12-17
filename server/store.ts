@@ -49,8 +49,8 @@ export async function connect(){
   secret:process.env.PAYLOAD_SECRET,telemetry:false,admin:{disable:true},typescript:{autoGenerate:false},
   db:postgresAdapter({pool:{connectionString,max:8},push:fresh}),
   collections:[
-   {slug:'users',auth:{maxLoginAttempts:6,lockTime:600000,useSessions:false},fields:[field('name'),{name:'role',type:'select',options:['owner','member'],required:true}]},
-   {slug:'ideas',fields:[field('title'),field('description','textarea'),field('notebook','textarea'),field('tags','json'),field('stage'),field('archived','checkbox'),field('art','number'),field('shared','json'),field('snapshot','json')]},
+   {slug:'users',auth:{maxLoginAttempts:6,lockTime:600000,useSessions:false},fields:[field('name'),field('mustChange','checkbox'),{name:'role',type:'select',options:['owner','member'],required:true}]},
+   {slug:'ideas',fields:[field('accountId','number'),field('title'),field('description','textarea'),field('notebook','textarea'),field('tags','json'),field('stage'),field('archived','checkbox'),field('art','number'),field('shared','json'),field('snapshot','json')]},
    {slug:'experiments',fields:[field('ideaId','number'),field('method','textarea'),field('result','textarea'),field('next','textarea'),field('link'),field('assets','json')]},
    {slug:'assets',fields:[field('ideaId','number'),field('filename'),field('mimeType'),field('filesize','number'),field('diskName')]}
   ]
@@ -58,16 +58,32 @@ export async function connect(){
  db=await getPayload({config})
  Object.assign(process.env,{NODE_ENV:'production'})
 }
-export const safeUser=(u:any):User=>({id:u.id,email:u.email,name:u.name,role:u.role})
+export const safeUser=(u:any):User=>({id:u.id,email:u.email,name:u.name,role:u.role,mustChange:u.mustChange===true})
 export const safeAsset=(a:any):Asset=>({id:a.id,filename:a.filename,mimeType:a.mimeType,filesize:a.filesize})
 export const list=async(collection:string,where:any={},sort='-createdAt')=>(await db.find({collection,where,limit:0,pagination:false,depth:0,sort})).docs as any[]
-export async function find(collection:string,id:number){
- const row=await db.findByID({collection,id,depth:0,disableErrors:true})
- ensure(row,'记录不存在。',404)
- return row as any
+export function recordId(value:unknown):asserts value is number{
+ ensure(typeof value==='number'&&Number.isSafeInteger(value)&&value>0&&value<=2147483647,'记录不存在。',404)
 }
-export async function ideas(id?:number):Promise<Idea[]>{
- const [rows,exps]=await Promise.all([id?find('ideas',id).then(r=>[r]):list('ideas',{},'-updatedAt'),list('experiments',id?{ideaId:{equals:id}}:{})])
+export async function ownIdea(account:number,id:number){
+ recordId(account);recordId(id)
+ const [row]=await list('ideas',{and:[{id:{equals:id}},{accountId:{equals:account}}]})
+ ensure(row,'记录不存在。',404)
+ return row
+}
+export async function ownAsset(account:number,id:number){
+ recordId(account);recordId(id)
+ const result=await pool.query(`SELECT a.id,a.filename,a.mime_type AS "mimeType",a.disk_name AS "diskName",a.idea_id::integer AS "ideaId"
+   FROM public.assets a JOIN public.ideas i ON i.id=a.idea_id
+   WHERE a.id=$1 AND i.account_id=$2`,[id,account])
+ const row=result.rows[0]
+ ensure(row&&/^[a-f0-9-]{36}$/.test(row.diskName),'记录不存在。',404)
+ return row
+}
+export async function ideas(account:number,id?:number):Promise<Idea[]>{
+ recordId(account)
+ const rows=id!==undefined?[await ownIdea(account,id)]:await list('ideas',{accountId:{equals:account}},'-updatedAt')
+ if(!rows.length)return []
+ const exps=await list('experiments',{ideaId:{in:rows.map(r=>r.id)}})
  const evidence=exps.length?await pool.query('SELECT * FROM lab.practice_sources WHERE experiment=ANY($1::int[])',[exps.map(e=>e.id)]):null
  const sourceById=new Map(evidence?.rows.map(s=>[s.experiment,{sources:s.sources,automatic:s.automatic}]))
  const logs=new Map<number,any[]>()
@@ -78,10 +94,11 @@ export async function ideas(id?:number):Promise<Idea[]>{
  return rows.map(r=>({id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
 }
 export const update=(row:any,data:any)=>db.update({collection:'ideas',id:row.id,data:{...data,updatedAt:new Date().toISOString()}})
-export async function addIdea(data:any){
+export async function addIdea(account:number,data:any){
+ recordId(account)
  const description=clean(data.description,10000,true)
  const title=clean(data.title,100)||Array.from(description.split(/\r?\n/)[0]).slice(0,48).join('')
- return await db.create({collection:'ideas',data:{description,title,tags:tags(data.tags||[]),stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
+ return await db.create({collection:'ideas',data:{accountId:account,description,title,tags:tags(data.tags||[]),stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
 }
 export async function edit(row:any,data:any){
  const patch:Record<string,unknown>={}
@@ -99,8 +116,9 @@ export async function edit(row:any,data:any){
  if('art' in data)patch.art=avatar(data.art)
  await update(row,patch)
 }
-export async function samples(){
- ensure((await db.count({collection:'ideas'})).totalDocs===0,'创意库已有内容，无法加载示例。')
+export async function samples(account:number){
+ recordId(account)
+ ensure((await db.count({collection:'ideas',where:{accountId:{equals:account}}})).totalDocs===0,'创意库已有内容，无法加载示例。')
  const seeds=[
   ['轨道声音地图','把城市里采集的声音放到可探索的轨道上。',3,['声音','地图'],'verified',[['试听三个地点','完成三条声音轨道的切换与混音。','']]],
   ['日落提醒灯','让桌灯随当地日落时间逐渐变暖，提醒自己结束工作。',2,['智能硬件'],'pending',[]],
@@ -108,7 +126,7 @@ export async function samples(){
   ['AI 会议助手','能不能从会议录音里自动整理待办，并标出每一条的出处？',0,['AI','效率'],'active',[['直接识别多人录音','两个人同时说话时，负责人识别错误。','先用人工校对的文字稿测试。'],['用校对后的文字稿提取待办','已能生成带出处的待办清单。','用多人会议测试负责人匹配。']]]
  ] as const
  for(const [title,description,art,tags,stage,experiments] of seeds){
-  const row=await addIdea({title,description,art,tags})
+  const row=await addIdea(account,{title,description,art,tags})
   for(const [method,result,next] of experiments)await db.create({collection:'experiments',data:{ideaId:row.id,method,result,next,assets:[]}})
   const shared=stage==='verified'?{title,intro:description,body:'',cover:null,source:'',demo:'',slug:randomUUID()}:null
   await update(row,{stage,shared})

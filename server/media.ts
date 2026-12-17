@@ -2,7 +2,7 @@ import {writeFile,readFile,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {basename} from 'node:path'
 import sharp from 'sharp'
-import {clean,link,safeAsset,ensure,db,find,update} from './store.ts'
+import {clean,link,safeAsset,ensure,db,ownAsset,update} from './store.ts'
 import type {ServerResponse} from 'node:http'
 const formats:Record<string,string>={jpeg:'image/jpeg',png:'image/png',webp:'image/webp'}
 export async function practice(row:any,form:FormData){
@@ -36,8 +36,8 @@ export async function practice(row:any,form:FormData){
    throw e
  }
 }
-export async function download(id:number,res:ServerResponse){
- const asset=await find('assets',id)
+export async function download(account:number,id:number,res:ServerResponse){
+ const asset=await ownAsset(account,id)
  const bytes=await readFile('data/uploads/'+asset.diskName)
  const mode=Object.values(formats).includes(asset.mimeType)?'inline':'attachment'
  res.writeHead(200,{'Content-Disposition':mode+"; filename*=UTF-8''"+encodeURIComponent(asset.filename).replaceAll("'","%27"),'Content-Type':asset.mimeType,'Content-Security-Policy':"default-src 'none'; sandbox"})

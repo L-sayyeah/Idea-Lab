@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {coverPath} from '../src/art.ts'
-import {find,ensure,clean,link,list,update,Problem} from './store.ts'
+import {ownAsset,ensure,clean,link,list,update,Problem} from './store.ts'
 const run=promisify(execFile)
 const root='data/site'
 const ptr=root+'/current'
@@ -18,7 +18,8 @@ async function point(id:string){
 }
 async function compile(changed?:any,replace?:any,coverAsset?:any){
  const id=randomUUID(),previous=await active(),dir=join(root,id)
- const rows=await list('ideas')
+ const rows=await list('ideas',{snapshot:{exists:true}})
+ if(changed&&!rows.some(row=>row.id===changed.id))rows.push(changed)
  const entries=rows.map(row=>row.id===changed?.id?replace:row.snapshot).filter(Boolean)
  entries.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt))
  const stage=await mkdtemp(join(tmpdir(),'idea-publish-'))
@@ -70,7 +71,7 @@ export async function showcase(row:any,data:any,owner:boolean){
    const cover=data.cover??null
    if(cover!==null){
     ensure(Number.isSafeInteger(cover),'请重新选择封面。')
-    asset=await find('assets',cover)
+    asset=await ownAsset(row.accountId,cover)
     ensure(asset.ideaId===row.id&&['image/jpeg','image/png','image/webp'].includes(asset.mimeType),'封面必须是本创意下的 JPEG、PNG 或 WebP 图片。')
    }
    shared={title:clean(data.title,100,true),intro:clean(data.intro,250,action==='publish'),body:clean(data.body),demo:link(data.demo),source:link(data.source),cover,slug:row.shared?.slug||randomUUID()}

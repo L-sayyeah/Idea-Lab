@@ -12,16 +12,16 @@ const indexes=new Map<string,Index>()
 const photos=new Map<string,{photo:Photo;until:number}>()
 const fetching=new Map<string,Promise<Photo>>()
 const MB=1024*1024
-let generation=0
-export function clearReadmeCache(){
- generation++
- indexes.clear()
- photos.clear()
- fetching.clear()
+const generations=new Map<number,number>()
+export function clearReadmeCache(account:number){
+ generations.set(account,(generations.get(account)||0)+1)
+ for(const cache of [indexes,photos,fetching]){
+  for(const key of cache.keys())if(key.startsWith(account+':'))cache.delete(key)
+ }
 }
 
-function indexFor(idea:number,repo:string,loc:RepoLocation,readme:Readme){
- const key=JSON.stringify([idea,repo,loc,readme.sha])
+function indexFor(account:number,idea:number,repo:string,loc:RepoLocation,readme:Readme){
+ const key=account+':'+JSON.stringify([idea,repo,loc,readme.sha])
  const hit=indexes.get(key)
  if(hit)return hit
  const index:Index={images:Object.create(null),paths:new Map()}
@@ -38,13 +38,13 @@ function indexFor(idea:number,repo:string,loc:RepoLocation,readme:Readme){
  indexes.set(key,index)
  return index
 }
-export async function currentDoc(idea:number){
+export async function currentDoc(account:number,idea:number){
  const query=await pool.query(`SELECT feed->>'id' AS repo,feed->>'name' AS name,feed->>'branch' AS branch,
-    feed#>>'{commits,0,sha}' AS head,feed->'readme' AS readme FROM lab.project WHERE idea=$1`,[idea])
+    feed#>>'{commits,0,sha}' AS head,feed->'readme' AS readme FROM lab.project p JOIN public.ideas i ON i.id=p.idea WHERE p.idea=$1 AND i.account_id=$2`,[idea,account])
  const row=query.rows[0]
  ensure(row,'仓库关联已变化，请刷新。',404)
  const {repo,name,branch,head,readme}=row
- const index=readme?.body?indexFor(idea,repo,{name,branch,path:readme.path,head},readme):undefined
+ const index=readme?.body?indexFor(account,idea,repo,{name,branch,path:readme.path,head},readme):undefined
  return {name,repo,readme,index}
 }
 
@@ -85,23 +85,23 @@ async function readPhoto(oct:Pick<Octokit,'request'>,name:string,entry:Entry){
 
 // Only a digest from the currently linked README can select a file. No
 // caller-controlled URL, repository, file path or credentials reach Octokit.
-export async function serveReadmeImage(idea:number,id:string,res:ServerResponse,client:()=>Promise<Pick<Octokit,'request'>>){
- const stamp=generation
- const {name,index}=await currentDoc(idea)
+export async function serveReadmeImage(account:number,idea:number,id:string,res:ServerResponse,client:()=>Promise<Pick<Octokit,'request'>>){
+ const stamp=generations.get(account)
+ const {name,index}=await currentDoc(account,idea)
  const path=index?.paths.get(id)
  ensure(path,'这张图片不在当前 README 中。',404)
- const key=idea+':'+id
+ const key=account+':'+idea+':'+id
  const cached=photos.get(key)
  let photo=cached&&cached.until>Date.now()?cached.photo:undefined
  if(!photo){
   let pending=fetching.get(key)
   if(!pending){
    ensure(fetching.size<20,'同时加载的图片过多，请重试。',429)
-   pending=client().then(oct=>readPhoto(oct,name,path)).finally(()=>{if(stamp===generation)fetching.delete(key)})
+   pending=client().then(oct=>readPhoto(oct,name,path)).finally(()=>{if(stamp===generations.get(account))fetching.delete(key)})
    fetching.set(key,pending)
   }
   photo=await pending
-  ensure(stamp===generation,'仓库关联已变化，请刷新。',409)
+  ensure(stamp===generations.get(account),'仓库关联已变化，请刷新。',409)
   photos.set(key,{photo,until:Date.now()+600000})
   let used=0,count=0
   for(const [k,v] of [...photos].reverse()){

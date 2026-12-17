@@ -29,7 +29,7 @@ function Panel({title,close,busy,children,error}:{title:string;close:()=>void;bu
 }
 
 type PickerProps={idea?:Idea;close:()=>void;linked:(item?:Idea)=>void}
-export function GitHubPanel({idea,close,linked}:PickerProps){
+export function GitHubPanel({account,idea,close,linked}:PickerProps & {account:number}){
  const [status,setStatus]=useState<Connection|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [target,setTarget]=useState(''),[token,setToken]=useState(''),[name,setName]=useState('')
  const [list,setList]=useState<Repository[]>([]),[page,setPage]=useState(1),[filter,setFilter]=useState('')
@@ -67,8 +67,8 @@ export function GitHubPanel({idea,close,linked}:PickerProps){
  },[])
  function begin(){void run(async()=>{
   const {state,manifest}=await api<{state:string;manifest:unknown}>(gh+'start',{})
-  if(idea)sessionStorage.setItem('lab-link-idea',String(idea.id))
-  else sessionStorage.removeItem('lab-link-idea')
+  if(idea)sessionStorage.setItem('lab-link-idea-'+account,String(idea.id))
+  else sessionStorage.removeItem('lab-link-idea-'+account)
   const form=document.createElement('form'),field=document.createElement('input')
   form.method='POST';form.action='https://github.com/settings/apps/new?state='+encodeURIComponent(state)
   field.type='hidden';field.name='manifest';field.value=JSON.stringify(manifest)
@@ -91,7 +91,7 @@ export function GitHubPanel({idea,close,linked}:PickerProps){
   <fieldset disabled={busy}>
    {status?.kind==='none'&&<>
     <div className="gh-head"><Github size={24}/><strong>连接你的 GitHub</strong></div>
-    <p>在 GitHub 创建个人专用的只读应用，安装时只选要同步的仓库。应用会读取提交、版本、里程碑与合并请求。</p>
+    <p>仅关联到当前 IDEA LAB 账号。创建只读应用后，在 GitHub 选择要同步的仓库。</p>
     <button className="il-btn il-primary" onClick={begin}><Github size={16}/>连接 GitHub <ArrowUpRight size={15}/></button>
     <details><summary>使用细粒度访问令牌</summary>
      <p>也可以在 <Outside url="https://github.com/settings/personal-access-tokens/new">GitHub 新建令牌</Outside>，仅选择目标仓库，授予 Contents、Issues 和 Pull requests 读取权限。密钥只在本机加密保存。</p>
@@ -107,7 +107,7 @@ export function GitHubPanel({idea,close,linked}:PickerProps){
    {status&&status.kind!=='none'&&<>
     <div className="gh-line"><div className="gh-grow"><strong><Github size={18}/> @{status.login}</strong>
      <p>{pending?'等待安装应用':status.kind==='public'?'公开资料 · 未授权':status.kind==='app'?'GitHub App · 已连接':'个人令牌 · 已连接'}</p></div>
-     <button className="il-link" onClick={()=>{if(confirm('断开后删除本地授权及全部仓库关联。创意和历史版本保留。若需撤销 GitHub 端权限，请在 GitHub 设置中操作。'))void run(async()=>{
+     <button className="il-link" onClick={()=>{if(confirm('断开后将清除你的本地授权和仓库关联，保留创意和历史版本。其他账号不受影响。若需撤销 GitHub 端权限，请在 GitHub 设置中操作。'))void run(async()=>{
        setStatus(await api(gh+'disconnect',{}));setList([]);setTarget('');linked()
      })}}>断开连接</button>
     </div>
@@ -129,7 +129,7 @@ export function GitHubPanel({idea,close,linked}:PickerProps){
     <label>{status.kind==='none'?'或直接填写公开仓库网址':'仓库地址'}
      <input required autoComplete="off" value={target} placeholder="https://github.com/owner/repo" onChange={e=>setTarget(e.target.value)}/>
     </label>
-    <p>{idea?'只跟踪「'+idea.title+'」的开发进展，保留原文。':'使用仓库名和简介创建创意。'} 仓库动态仅负责人可见，创意正文对工作区成员可见。</p>
+    <p>{idea?'只跟踪「'+idea.title+'」的开发进展，保留原文。':'使用仓库名和简介创建创意。'} 仓库动态和创意正文仅你的账号可见。</p>
     <button className="il-btn il-primary" disabled={!target.trim()}>{action}</button>
    </form>}
   </fieldset>

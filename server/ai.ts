@@ -27,13 +27,13 @@ async function read(id:number){
   return {config:JSON.parse(Buffer.concat([decipher.update(data.subarray(28)),decipher.final()]).toString('utf8')) as Config,revision:row.revision as string}
  }catch{throw new Problem('模型设置无法解密，请检查工作区密钥。',409)}
 }
-function fallback(config:Config,revision:string):Profile|undefined{
+async function fallback(id:number,config:Config,revision:string):Promise<Profile|undefined>{
  if(config.active)return config.items.find(p=>p.provider===config.active)
- if(revision==='initial'&&process.env.QWEN_API_KEY)return {provider:'qwen',base:providers.qwen.base,model:providers.qwen.model,key:process.env.QWEN_API_KEY}
+ if(revision==='initial'&&process.env.QWEN_API_KEY&&(await pool.query("SELECT 1 FROM public.users WHERE id=$1 AND role='owner'",[id])).rowCount)return {provider:'qwen',base:providers.qwen.base,model:providers.qwen.model,key:process.env.QWEN_API_KEY}
 }
 export async function preferences(id:number):Promise<Preferences>{
  const {config,revision}=await read(id)
- const profile=fallback(config,revision)
+ const profile=await fallback(id,config,revision)
  const usage=await pool.query('SELECT count FROM lab.model_usage WHERE account=$1 AND day=$2',[id,day()])
  const legacy=!!profile&&revision==='initial'
  const items=legacy?[profile!]:config.items
@@ -139,7 +139,7 @@ const busy=new Set<number>()
 // Same encrypted profile, DNS policy, one-request lock and daily budget as manual AI.
 export async function practiceModel(id:number,revision:string,privateRepo:boolean,text:string,valid:()=>Promise<boolean>){
  const saved=await read(id)
- const profile=fallback(saved.config,saved.revision)
+ const profile=await fallback(id,saved.config,saved.revision)
  ensure(profile&&saved.revision===revision&&revision!=='initial','模型配置已更改，请在实践助手中重新确认。',409)
  ensure(!privateRepo||localProvider(profile.provider),'私有仓库仅支持本机模型。',403)
  ensure(!busy.has(id),'模型正忙，请稍后重试。',409)
@@ -184,7 +184,7 @@ export async function modelRequest(path:string,id:number,data:ModelInput&{consen
   return save(id,{items,active:config.active===data.provider?null:config.active},revision)
  }
  const isAI=path==='/api/ai'
- const profile=isAI?fallback(config,revision):parseProfile(data,config,path==='/api/models/list')
+ const profile=isAI?await fallback(id,config,revision):parseProfile(data,config,path==='/api/models/list')
  ensure(profile,'请先在「AI 模型」里选择并启用模型。',409)
  if(path==='/api/models/save'){
   const items=[...config.items.filter(p=>p.provider!==profile.provider),profile]

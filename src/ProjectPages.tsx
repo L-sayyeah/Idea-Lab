@@ -1,8 +1,9 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {ArrowUpRight,BookOpen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
+import {ArrowUpRight,BookOpen,NotebookPen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
 import {api} from './client'
 import {Progress} from './GitHub'
+import {Journal} from './Journal'
 import {Markdown} from './Markdown'
 import {fileURL} from './markdownTree'
 import type {Idea} from './types'
@@ -66,8 +67,8 @@ function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;
 }
 
 export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
- const [chosen,select]=useState<'note'|'readme'|'development'>('note')
- const tab=project?chosen:'note'
+ const [chosen,select]=useState<'note'|'readme'|'development'|'journal'>('note')
+ const tab=project||chosen==='journal'?chosen:'note'
  const f=project?.feed
  const summary=project?codeSummary(project.feed,project.marks):null
  const latest=[...(f?.branches?.items||[])].sort((a,b)=>(b.head?.at||'').localeCompare(a.head?.at||''))[0]
@@ -82,7 +83,9 @@ export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Pr
     <button aria-pressed={tab==='readme'} onClick={()=>select('readme')}><BookOpen size={16}/>项目 README</button>
     <button aria-pressed={tab==='development'} onClick={()=>select('development')}><GitBranch size={16}/>开发进展</button>
    </>}
+   <button aria-pressed={tab==='journal'} onClick={()=>select('journal')}><NotebookPen size={16}/>开发日志</button>
   </nav>
+  {tab==='journal'&&<Journal ideas={[idea]} scope={idea}/>}
   {tab==='note'&&<div className="idea-body">
    <div className="note-block">
     <div className="doc-tools"><strong>{hasText?'创意正文':'创意手记'}</strong>

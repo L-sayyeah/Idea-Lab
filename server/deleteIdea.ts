@@ -24,14 +24,14 @@ export async function cleanupDeletedFiles(names?:string[]){
  return false
 }
 
-export async function deleteIdea(id:number,data:{confirmId?:unknown;expected?:unknown}){
+export async function deleteIdea(account:number,id:number,data:{confirmId?:unknown;expected?:unknown}){
  ensure(Number.isSafeInteger(id)&&id>0&&id<=2147483647&&data.confirmId===id&&typeof data.expected==='string',
   '请在创意详情中确认删除。')
  const c=await pool.connect()
  let names:string[]=[]
  try{
   await c.query('BEGIN')
-  const row=(await c.query('SELECT updated_at,snapshot FROM public.ideas WHERE id=$1 FOR UPDATE',[id])).rows[0]
+  const row=(await c.query('SELECT updated_at,snapshot FROM public.ideas WHERE id=$1 AND account_id=$2 FOR UPDATE',[id,account])).rows[0]
   ensure(row,'创意已删除或不存在，请刷新创意库。',404)
   ensure(!row.snapshot,'作品仍在展示，请先在「管理作品」中撤下作品。',409)
   ensure(row.updated_at.toISOString()===data.expected,'这条创意已有更新，请刷新后重新确认。',409)

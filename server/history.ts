@@ -70,15 +70,15 @@ export async function initHistory(){
  SELECT id,lab.core(i) FROM public.ideas i WHERE NOT EXISTS (SELECT 1 FROM lab.revisions r WHERE r.idea=i.id);
  COMMIT;`)
 }
-export async function versions(id:number):Promise<Revision[]>{
- return (await pool.query(`SELECT id,'{"notebook":""}'::jsonb || content AS content,at,repo,sha,restored_from AS "from" FROM lab.revisions WHERE idea=$1 ORDER BY id DESC`,[id])).rows
+export async function versions(account:number,id:number):Promise<Revision[]>{
+ return (await pool.query(`SELECT id,'{"notebook":""}'::jsonb || content AS content,at,repo,sha,restored_from AS "from" FROM lab.revisions WHERE idea=$1 AND EXISTS(SELECT 1 FROM public.ideas WHERE id=$1 AND account_id=$2) ORDER BY id DESC`,[id,account])).rows
 }
-export async function restore(id:number,version:number,expected:number){
+export async function restore(account:number,id:number,version:number,expected:number){
  ensure(Number.isSafeInteger(version)&&Number.isSafeInteger(expected),'请重新选择版本。')
  const c=await pool.connect()
  try{
   await c.query('BEGIN')
-  await c.query('SELECT id FROM public.ideas WHERE id=$1 FOR UPDATE',[id])
+  ensure((await c.query('SELECT id FROM public.ideas WHERE id=$1 AND account_id=$2 FOR UPDATE',[id,account])).rowCount,'记录不存在。',404)
   const top=(await c.query('SELECT id FROM lab.revisions WHERE idea=$1 ORDER BY id DESC LIMIT 1',[id])).rows[0]
   ensure(top?.id===expected&&version!==expected,'当前版本已变化，请刷新页面后再比较。',409)
   await c.query("SELECT set_config('idealab.restore_id',$1,true)",[String(version)])
@@ -88,6 +88,6 @@ export async function restore(id:number,version:number,expected:number){
   ensure(r.rowCount===1,'找不到这条创意的指定版本。',404)
   await c.query('COMMIT')
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
- return (await ideas(id))[0]
+ return (await ideas(account,id))[0]
 }
 

@@ -2,23 +2,35 @@ import {createServer,type IncomingMessage,type ServerResponse} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {extname,resolve,sep} from 'node:path'
 import {readFile,mkdir} from 'node:fs/promises'
-import {connect,db,ensure,clean,find,list,ideas,addIdea,edit,safeUser,samples,Problem} from './store.ts'
+import {connect,db,ensure,clean,ownIdea,list,ideas,addIdea,edit,safeUser,samples,Problem} from './store.ts'
 import {showcase,bootstrapSite} from './publish.ts'
 import {practice,download} from './media.ts'
 import {modelRequest,preferences} from './ai.ts'
+import {initGitHub} from './githubAccounts.ts'
+import {isolateAccounts} from './isolation.ts'
+import {readJson,validateBody} from './inputs.ts'
+import {initJournal,journal,writeJournal} from './journal.ts'
 import {initHistory,restore,versions} from './history.ts'
 import {deleteIdea,cleanupDeletedFiles} from './deleteIdea.ts'
 import {githubRead,githubWrite,githubImage,schedule} from './github.ts'
 import {processPractice,startPracticeAgent} from './practiceAgent.ts'
 import type {User} from '../src/types.ts'
 
-const sessions=new Map<string,{user:User,expires:number}>()
+// Serve forwards raw TCP to loopback. Only the configured authorities may be
+// used in addition to localhost. Never trust a forwarded Host or Origin.
+const tailHosts=new Set((process.env.TAILSCALE_HOSTS||'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean))
+const sessions=new Map<string,{user:User,expires:number,binding:string}>()
 const token=(req:IncomingMessage)=>req.headers.cookie?.match(/(?:^|;\s*)il_session=([0-9a-f]{64})(?:;|$)/)?.[1]||''
 const cookie=(key:string,age:number)=>'il_session='+key+'; HttpOnly; SameSite=Strict; Path=/api; Max-Age='+age
 const signIn=(user:User,res:ServerResponse)=>{
  const id=randomBytes(32).toString('hex')
  const seconds=7*86400
- sessions.set(id,{user,expires:Date.now()+seconds*1000})
+ const binding=randomBytes(24).toString('hex')
+ for(const [key,s] of sessions)if(s.expires<=Date.now())sessions.delete(key)
+ const active=[...sessions].filter(([,s])=>s.user.id===user.id)
+ for(const [k] of active.slice(0,-7))sessions.delete(k)
+ sessions.set(id,{user,expires:Date.now()+seconds*1000,binding})
+ res.setHeader('X-Idea-Session',binding)
  res.setHeader('Set-Cookie',cookie(id,seconds))
 }
 setInterval(()=>{for(const [key,s] of sessions)if(Date.now()>s.expires)sessions.delete(key)},3600000).unref()
@@ -27,51 +39,67 @@ const json=(res:ServerResponse,data:unknown,status=200)=>{
  res.end(JSON.stringify(data))
 }
 const fresh=async()=>(await db.count({collection:'users'})).totalDocs===0
-async function createAccount(data:any,role:'member'|'owner'){
+const registrationTimes:number[]=[]
+function checkRegistrationRate(){
+ const now=Date.now()
+ while(registrationTimes.length&&registrationTimes[0]<=now-60000)registrationTimes.shift()
+ ensure(registrationTimes.length<12,'注册请求过于频繁，请稍后再试。',429)
+ registrationTimes.push(now)
+}
+async function createAccount(data:any,source:'setup'|'register'|'admin'){
+ const role=source==='setup'?'owner':'member'
  const email=clean(data.email,180,true).toLowerCase(),name=clean(data.name,40,true)
  ensure(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email),'邮箱格式有误。')
  passwordCheck(data.password)
  const users=await list('users',{email:{equals:email}})
  ensure(!users.length,'该邮箱已注册。',409)
- return safeUser(await db.create({collection:'users',data:{email,name,role,password:data.password}}))
+ return safeUser(await db.create({collection:'users',data:{email,name,role,mustChange:source==='admin',password:data.password}}))
 }
 function passwordCheck(p:unknown){ensure(typeof p==='string'&&p.length>=10&&p.length<=128&&p.trim().length>=10,'密码请设置为 10 至 128 位。')}
 async function authenticate(data:any){
  const email=clean(data.email,180,true).toLowerCase()
+ ensure(/^[^@\s]+@[^@\s]+$/.test(email),'请填写正确的邮箱地址。')
  ensure(typeof data.password==='string'&&data.password.length<=128,'请填写登录密码。')
  try{
   const login=await db.login({collection:'users',data:{email,password:data.password}})
   return safeUser(login.user)
  }catch{throw new Problem('邮箱或密码不正确，连续尝试过多时请稍后再登录。',401)}
 }
-async function parse(req:IncomingMessage,multipart:boolean){
+async function parse(req:IncomingMessage,path:string){
+ const multipart=path.endsWith('/experiments')
  const type=req.headers['content-type']||''
- ensure(multipart?type.startsWith('multipart/form-data;'):type.startsWith('application/json'),'请求格式有误。',415)
+ ensure(multipart?type.startsWith('multipart/form-data;'):type.split(';',1)[0].trim()==='application/json','请求格式有误。',415)
  const max=multipart?301*1024*1024:512*1024
  const chunks:Buffer[]=[]
  let size=0
  for await(const chunk of req){size+=chunk.length;ensure(size<=max,'请求过大。',413);chunks.push(chunk)}
  const input=Buffer.concat(chunks)
- try{
-  if(multipart)return await new Response(input,{headers:{'Content-Type':type}}).formData()
-  const data=JSON.parse(input.toString())
-  if(!data||typeof data!=='object'||Array.isArray(data))throw 0
-  return data
- }catch{throw new Problem('无法读取请求内容。')}
+ const data=multipart?await new Response(input,{headers:{'Content-Type':type}}).formData()
+   .catch(()=>{throw new Problem('无法读取附件。')}):readJson(input)
+ validateBody(path,data)
+ return data
 }
-let pending:Promise<unknown>=Promise.resolve()
-function exclusive<T>(fn:()=>Promise<T>){
- const result=pending.then(fn)
- pending=result.catch(()=>{})
+const writes=new Map<number,Promise<unknown>>()
+function exclusive<T>(fn:()=>Promise<T>,account=0){
+ const result=(writes.get(account)||Promise.resolve()).then(fn)
+ const tail=result.catch(()=>{}).finally(()=>{if(writes.get(account)===tail)writes.delete(account)})
+ writes.set(account,tail)
  return result
 }
 async function post(path:string,key:string,user:User|undefined,data:any,res:ServerResponse){
  if(path==='/api/setup'){
   ensure(await fresh(),'系统已初始化，请直接登录。',409)
-  const owner=await createAccount(data,'owner')
+  const owner=await createAccount(data,'setup')
   signIn(owner,res)
-  if(data.samples===true)await samples()
+  if(data.samples===true)await samples(owner.id)
   return owner
+ }
+ if(path==='/api/register'){
+  ensure(!user,'请先退出当前账号。',409)
+  ensure(!await fresh(),'请先完成负责人账号初始化。',409)
+  const account=await createAccount(data,'register')
+  signIn(account,res)
+  return account
  }
  if(path==='/api/login'){
   const account=await authenticate(data)
@@ -84,48 +112,53 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   return {ok:true}
  }
  ensure(user&&sessions.has(key),'请先登录。',401)
+ if(path==='/api/logout-others'){
+  for(const [k,s] of sessions)if(k!==key&&s.user.id===user.id)sessions.delete(k)
+  return {ok:true}
+ }
+ const logPath=path.match(/^\/api\/journal(?:\/(\d+)(\/delete)?)?$/)
+ if(logPath)return writeJournal(user,logPath[1]?Number(logPath[1]):null,!!logPath[2],data)
  const owner=user.role==='owner'
  if(path==='/api/password'){
   passwordCheck(data.password)
   try{await authenticate({email:user.email,password:data.current})}catch{throw new Problem('当前密码错误或尝试次数过多。')}
-  await db.update({collection:'users',id:user.id,data:{password:data.password}})
+  ensure(data.password!==data.current,'新密码不能与当前密码相同。')
+  await db.update({collection:'users',id:user.id,data:{password:data.password,mustChange:false}})
   for(const [k,s] of sessions)if(s.user.id===user.id)sessions.delete(k)
-  signIn(user,res)
-  return {ok:true}
+  const changed={...user,mustChange:false}
+  signIn(changed,res)
+  return changed
  }
  if(path==='/api/users'){
   ensure(owner,'仅负责人可以添加成员。',403)
-  return createAccount(data,'member')
+  return createAccount(data,'admin')
  }
  if(path==='/api/examples'){
   ensure(owner,'仅负责人可以加载示例。',403)
-  await samples()
+  await samples(user.id)
   return {ok:true}
  }
  if(path==='/api/ideas'){
-  const r=await addIdea(data)
-  return (await ideas(Number(r.id)))[0]
+  const r=await addIdea(user.id,data)
+  return (await ideas(user.id,Number(r.id)))[0]
  }
  const match=path.match(/^\/api\/ideas\/(\d+)(?:\/(experiments|showcase|restore|delete|agent))?$/)
  ensure(match,'没有这个接口。',404)
  if(match[2]==='delete'){
-  ensure(owner,'仅负责人可以永久删除创意。',403)
-  return deleteIdea(Number(match[1]),data)
+  return deleteIdea(user.id,Number(match[1]),data)
  }
- const row=await find('ideas',Number(match[1]))
+ const row=await ownIdea(user.id,Number(match[1]))
  if(match[2]==='agent'){
-  ensure(owner,'仅负责人可以管理实践助手。',403)
   await processPractice(row.id,{user:user.id,data})
-  return (await ideas(row.id))[0]
+  return (await ideas(user.id,row.id))[0]
  }
  if(match[2]==='restore'){
-  ensure(owner,'仅负责人可以恢复版本。',403)
-  return restore(row.id,data.version,data.expected)
+  return restore(user.id,row.id,data.version,data.expected)
  }
  if(match[2]==='experiments')await practice(row,data)
  else if(match[2]==='showcase')await showcase(row,data,owner)
  else await edit(row,data)
- return (await ideas(row.id))[0]
+ return (await ideas(user.id,row.id))[0]
 }
 const getMime:Record<string,string>={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.ico':'image/x-icon'}
 async function serve(req:IncomingMessage,res:ServerResponse){
@@ -134,8 +167,9 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://github.com")
- const host=req.headers.host||''
- ensure(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host),'仅允许本机访问。',403)
+ const host=(req.headers.host||'').toLowerCase()
+ const local=/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
+ ensure(local||tailHosts.has(host),'未配置此工作区地址。',403)
  const path=new URL(req.url||'/','http://localhost').pathname
  const isGet=req.method==='GET'||req.method==='HEAD'
  if(!path.startsWith('/api/')){
@@ -152,29 +186,46 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  }
  const key=token(req),s=sessions.get(key)
  const user=s&&s.expires>Date.now()?s.user:undefined
- if(isGet&&path==='/api/session')return json(res,{user:user||null,setup:!user&&await fresh(),publicUrl:process.env.PUBLIC_URL})
+ if(isGet&&path==='/api/session'){
+  if(user&&s)res.setHeader('X-Idea-Session',s.binding)
+  return json(res,{user:user||null,setup:!user&&await fresh(),publicUrl:local?process.env.PUBLIC_URL:''})
+ }
+ const initial=path==='/api/login'||path==='/api/setup'||path==='/api/register'
+ const binding=req.headers['x-idea-session']
+ if(!initial){
+  ensure(user&&s,'请先登录。',401)
+  if(!isGet||binding!==undefined)ensure(binding===s.binding,'会话已变化，请重新加载。',401)
+  ensure(!user.mustChange||path==='/api/password'||path==='/api/logout','请先修改初始密码。',403)
+ }
+ const body=async()=>{
+  const data=await parse(req,path)
+  if(!initial)ensure(sessions.get(key)===s&&s&&s.expires>Date.now(),'请先登录。',401)
+  return data
+ }
  if(path==='/api/ai'||path.startsWith('/api/models')){
   ensure(user,'请先登录。',401)
   if(isGet&&path==='/api/models')return json(res,await preferences(user.id))
   ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
-  return json(res,await modelRequest(path,user.id,await parse(req,false)))
+  return json(res,await modelRequest(path,user.id,await body()))
  }
  if(path.startsWith('/api/github/')){
   ensure(user,'请先登录。',401)
-  ensure(user.role==='owner','仅负责人可以连接 GitHub。',403)
   const imagePath=path.match(/^\/api\/github\/readme-image\/(\d{1,9})\/([a-f0-9]{64})$/)
-  if(isGet&&imagePath)return githubImage(Number(imagePath[1]),imagePath[2],res)
-  if(isGet)return json(res,await githubRead(path))
+  if(isGet&&imagePath)return githubImage(user.id,Number(imagePath[1]),imagePath[2],res)
+  if(isGet)return json(res,await githubRead(user.id,path))
   ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
-  const data=await parse(req,false)
-  if(path==='/api/github/repos'||path==='/api/github/sync')return json(res,await githubWrite(path,data,key,host))
-  return json(res,await exclusive(()=>githubWrite(path,data,key,host)))
+  const data=await body()
+  if(path==='/api/github/repos'||path==='/api/github/sync')return json(res,await githubWrite(user.id,path,data,key,host))
+  return json(res,await exclusive(()=>{
+   ensure(sessions.has(key),'请先登录。',401)
+   return githubWrite(user.id,path,data,key,host)
+  },user.id))
  }
  if(!isGet){
   ensure(req.method==='POST','请求方法错误。',405)
-  ensure(req.headers.origin==='http://'+host,'请求来源不匹配，请在本机浏览器操作。',403)
-  if(!['/api/setup','/api/login','/api/logout'].includes(path))ensure(user,'请先登录。',401)
-  const data=await parse(req,path.endsWith('/experiments'))
+  ensure(req.headers.origin==='http://'+host,'请求来源不匹配，请从当前工作区重新打开。',403)
+  if(path==='/api/register')checkRegistrationRate()
+  const data=await body()
   return json(res,await exclusive<unknown>(()=>post(path,key,user,data,res)))
  }
  ensure(user,'请先登录。',401)
@@ -182,19 +233,23 @@ async function serve(req:IncomingMessage,res:ServerResponse){
   ensure(user.role==='owner','仅负责人可查看。',403)
   return json(res,(await list('users')).map(safeUser))
  }
- if(path==='/api/ideas')return json(res,await ideas())
+ if(path==='/api/journal')return json(res,await journal(user,new URL(req.url!,'http://localhost').searchParams))
+ if(path==='/api/ideas')return json(res,await ideas(user.id))
  const history=path.match(/^\/api\/ideas\/(\d+)\/versions$/)
  if(history){
-  ensure(user.role==='owner','仅负责人可以查看版本。',403)
-  return json(res,await versions(Number(history[1])))
+  const id=Number(history[1]);await ownIdea(user.id,id)
+  return json(res,await versions(user.id,id))
  }
  const asset=path.match(/^\/api\/assets\/(\d+)$/)
- if(asset)return download(Number(asset[1]),res)
+ if(asset)return download(user.id,Number(asset[1]),res)
  throw new Problem('没有这个接口。',404)
 }
 await mkdir('data/uploads',{recursive:true})
 await connect()
 await initHistory()
+await initJournal()
+await isolateAccounts()
+await initGitHub()
 await cleanupDeletedFiles()
 startPracticeAgent()
 schedule()
@@ -202,7 +257,7 @@ await bootstrapSite()
 createServer((req,res)=>{serve(req,res).catch(err=>{
  if(res.headersSent){res.end();return}
  const known=err instanceof Problem
- if(!known)console.error(err?.name,err?.message)
+ if(!known)console.error('Request failed',err?.name)
  json(res,{error:known?err.message:'操作未完成，请检查输入和本地服务。'},known?err.status:500)
 })}).listen(4310,'0.0.0.0',()=>console.log('IDEA LAB is ready on port 4310'))
 
