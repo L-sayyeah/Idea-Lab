@@ -16,7 +16,7 @@ services:
       retries: 20
   app:
     build: .
-    image: idealab-app:1.9.0
+    image: idealab-app:1.9.1
     pull_policy: never
     restart: unless-stopped
     init: true
