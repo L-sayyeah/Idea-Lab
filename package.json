@@ -1,10 +1,14 @@
 {
   "name": "idea-lab",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "next build --webpack",
     "start": "node server/main.ts",
+    "release:preview": "node scripts/release.ts",
+    "release": "node scripts/release.ts --write",
+    "check:release": "node scripts/check-release.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.server.json"
   },
   "dependencies": {

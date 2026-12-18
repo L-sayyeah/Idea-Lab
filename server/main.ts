@@ -1,3 +1,4 @@
+import manifest from '../package.json' with {type:'json'}
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {extname,resolve,sep} from 'node:path'
@@ -188,7 +189,7 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  const user=s&&s.expires>Date.now()?s.user:undefined
  if(isGet&&path==='/api/session'){
   if(user&&s)res.setHeader('X-Idea-Session',s.binding)
-  return json(res,{user:user||null,setup:!user&&await fresh(),publicUrl:local?process.env.PUBLIC_URL:''})
+  return json(res,{version:manifest.version,user:user||null,setup:!user&&await fresh(),publicUrl:local?process.env.PUBLIC_URL:''})
  }
  const initial=path==='/api/login'||path==='/api/setup'||path==='/api/register'
  const binding=req.headers['x-idea-session']

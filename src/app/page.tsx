@@ -5,7 +5,7 @@ import Workspace from '../Workspace'
 import type {User} from '../types'
 import {api,checkSession} from '../client'
 
-type Session={user:User|null,setup:boolean,publicUrl:string}
+type Session={version:string,user:User|null,setup:boolean,publicUrl:string}
 function message(e:unknown){return e instanceof Error?e.message:'请求未完成。'}
 function AccountFields({setup=false,member=false,initialEmail='',remember}:{setup?:boolean;member?:boolean;initialEmail?:string;remember?:(email:string)=>void}){
  const [show,toggle]=useState(false)
@@ -98,7 +98,7 @@ function FirstPassword({user,done,logout}:{user:User;done:(u:User)=>void;logout:
   </section>
  </section></main>
 }
-function Settings({user,close}:{user:User,close:()=>void}){
+function Settings({user,version,close}:{user:User,version:string,close:()=>void}){
  const modal=useRef<HTMLDialogElement>(null)
  const [users,setUsers]=useState<User[]>([]),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[error,setError]=useState('')
  useEffect(()=>{
@@ -123,6 +123,7 @@ function Settings({user,close}:{user:User,close:()=>void}){
   <header><h2>账号设置</h2><button aria-label="关闭" onClick={close}><X size={20}/></button></header>
   <p>{user.name} · {user.email} · {user.role==='owner'?'负责人':'成员'}</p>
   <p>个人空间仅自己可见。已发布的作品仍可公开访问。</p>
+  <p>IDEA LAB · v{version}</p>
 
   <details><summary>修改密码</summary>
    <form onSubmit={e=>save(e,'password')}>
@@ -181,6 +182,6 @@ export default function Page(){
  if(!session.user)return <Access session={session} onLogin={u=>setSession({...session,user:u,setup:false})}/>
  if(session.user.mustChange)return <FirstPassword user={session.user} done={u=>setSession({...session,user:u})} logout={logout}/>
  return <><Workspace key={session.user.id} user={session.user} onSettings={()=>show(true)} onLogout={logout} publicUrl={session.publicUrl}/>
- {settings&&<Settings user={session.user} close={()=>show(false)}/>}</>
+ {settings&&<Settings user={session.user} version={session.version} close={()=>show(false)}/>}</>
 }
 

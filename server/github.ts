@@ -1,3 +1,4 @@
+import manifest from '../package.json' with {type:'json'}
 import {App,Octokit} from 'octokit'
 import {randomBytes} from 'node:crypto'
 import {clean,ensure,Problem,ownIdea,addIdea,ideas} from './store.ts'
@@ -10,7 +11,7 @@ import {branchMajor,parseTag,remoteVersions} from '../src/codeVersions.ts'
 
 import {describe,getAccount,storeAccount,type Account} from './githubAccounts.ts'
 type Client=Pick<Octokit,'request'>
-const settings={userAgent:'IDEA-LAB/1.2',retry:{enabled:false},throttle:{enabled:false},request:{timeout:15000},log:{debug(){},info(){},warn(){},error(){}}}
+const settings={userAgent:'IDEA-LAB/'+manifest.version,retry:{enabled:false},throttle:{enabled:false},request:{timeout:15000},log:{debug(){},info(){},warn(){},error(){}}}
 function app(a:Account){
  ensure(a.app&&a.pem,'需要重新注册 GitHub App。')
  return new App({appId:a.app,privateKey:a.pem,Octokit:Octokit.defaults(settings)})
