@@ -5,6 +5,12 @@
 .il .il-headbar{min-height:78px;gap:30px}
 .il .il-brand{font:650 22px/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.055em;gap:9px}
 .il .il-brand img{width:31px;height:31px}
+.il .il-wordmark{display:flex;gap:10px;align-items:center}
+.il .lab-version{color:#9c3718;background:#faeee6;box-shadow:inset 0 0 0 1px #f0d9ca}
+@media(max-width:860px){
+ .il .il-wordmark{flex-direction:column;gap:3px;align-items:flex-start}
+ .il .lab-version{font-size:11px;padding:0;color:var(--accent);background:none;box-shadow:none}
+}
 .il .studio-section,.il .il-gallery,.il .studio-nav button{font-size:14px;color:#636460;white-space:nowrap}
 .il .studio-section{margin-left:12px;padding-left:32px;color:var(--ink);font-weight:600;border-left:1px solid #dbdcd5}
 .il .il-gallery{margin:0;gap:4px}

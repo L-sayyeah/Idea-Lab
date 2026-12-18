@@ -80,7 +80,7 @@ async function repositoryList(a:Account,page:number){
 type Review={ref:string;sha:string;title:string;number:number;state:'open'|'merged'|'closed'}
 type Cached=Project&{etags:Record<string,string>;feed:Feed&{reviews?:Review[]}}
 function change(c:any):Change{
- return {sha:c.sha,title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
+ return {sha:c.sha,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
 }
 async function readProject(a:Account|null,name:string,prior?:Cached){
  const oct=await client(a)
@@ -110,6 +110,11 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
  const row=await get('metadata','',{},repoInfo,prior?.feed as Repository)
  if(prior)ensure(row.id===prior.feed.id,'原仓库已移动或替换，请核对后重新关联。',409)
  const commits=await get<Change[]>('commits:'+row.branch,'/commits',{sha:row.branch,per_page:8},rows=>rows.map(change),prior?.feed.commits||[])
+ const previousHead=prior?.feed.commits[0]?.sha
+ let window:Change[]|undefined
+ if(previousHead&&row.branch===prior?.feed.branch&&commits.length===8&&!commits.some(x=>x.sha===previousHead)){
+  window=await get<Change[]>('提交补录','/commits',{sha:commits[0].sha,per_page:100},rows=>rows.map(change),commits,true)
+ }
  const milestone=await get<Feed['milestone']>('里程碑','/milestones',{state:'open',sort:'due_on',direction:'asc',per_page:1},rows=>{
   const m=rows[0];return m?{title:m.title,number:m.number,done:m.closed_issues,total:m.open_issues+m.closed_issues}:null
  },prior?.feed.milestone||null,true)
@@ -159,7 +164,7 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
   return {path:r.path,sha:r.sha,body:source.slice(0,100000).replaceAll('\0',''),cut:source.length>100000||r.encoding!=='base64'}
  },prior?.feed.branch===row.branch?prior.feed.readme||null:null,true)
  const release=remoteVersions(code).find(v=>v.release&&!v.preview)?.tag||null
- const feed:Feed&{reviews:Review[]}={...row,commits,milestone,release,pull,missing,code,reviews,branches,readme,intervalMinutes:a?.kind==='app'||a?.kind==='token'?5:15}
+ const feed:Feed&{reviews:Review[]}={...row,...(window?{window}:{}),commits,milestone,release,pull,missing,code,reviews,branches,readme,intervalMinutes:a?.kind==='app'||a?.kind==='token'?5:15}
  return {feed,etags}
 }
 async function put(id:number,read:Awaited<ReturnType<typeof readProject>>,imported:boolean){
@@ -235,11 +240,13 @@ export async function githubRead(account:number,path:string){
   const {repo,readme,index}=await currentDoc(account,Number(document[1]))
   return {repo,readme:readme?{...readme,images:index?.images}:null}
  }
- if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
+ if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews' - 'window') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
+  mgt.state AS automation,(SELECT count(*)::int FROM lab.daily_drafts d WHERE d.idea=i.id AND d.repo_id=mgt.repo_id) AS drafts,
   a.state - 'account' - 'queue' - 'privateRepo' AS agent,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('major',m.major,'title',m.title,'sha',m.sha,'at',m.at) ORDER BY m.major DESC)
    FROM lab.code_marks m WHERE m.idea=p.idea AND m.repo_id=(p.feed->>'id')::bigint),'[]'::jsonb) marks
   FROM lab.project p JOIN public.ideas i ON i.id=p.idea
+  LEFT JOIN lab.management mgt ON mgt.idea=i.id AND mgt.repo_id::text=p.feed->>'id'
   LEFT JOIN lab.practice_agents a ON a.idea=p.idea AND a.repo_id=(p.feed->>'id')::bigint WHERE i.account_id=$1`,[account])).rows.map(row=>({
    ...row,syncing:ongoing.has(row.idea),
    nextAt:new Date(Math.max(row.at.getTime()+(row.feed.intervalMinutes||15)*60000,retryAt.get(row.idea)||0,pauseUntil)).toISOString()
@@ -348,4 +355,20 @@ export async function githubWrite(account:number,path:string,data:any,session:st
   }
   throw new Problem('没有这个接口。',404)
  }catch(e){throw issue(state,e)}
+}
+
+// Called only for a consented local review, using the current linked feed.
+export async function diffSample(account:number,name:string,sha:string){
+ const oct=await client(await getAccount(account))
+ const {data}=await oct.request('GET /repos/{owner}/{repo}/commits/{ref}',{...parseRepo(name),ref:sha,per_page:30})
+ ensure(data.sha===sha&&data.stats,'提交信息暂不可用。')
+ const files=(data.files||[]).filter(file=>file.patch&&
+  /\.(tsx?|jsx?|py|rs|go|sql|css|vue|java|cpp|cs|swift|kt|rb|php|c|h|html)$/i.test(file.filename)&&
+  !/secret|credential|private.key|password|\.env|[\\/](dist|vendor|build|node_modules)\//i.test(file.filename)).slice(0,6)
+ const samples=files.map(file=>({
+  kind:'差异节选',
+  title:file.filename.slice(0,140)+'\n'+file.patch!.split('\n').filter(line=>/^[+-]/.test(line)&&!/token|secret|password|private key|api[_-]?key|authorization/i.test(line)).join('\n').slice(0,800)
+ }))
+ ensure(samples.some(item=>item.title.includes('\n+')||item.title.includes('\n-')),'此提交没有可分析的文本差异。')
+ return {samples,stats:'+'+data.stats.additions+' / −'+data.stats.deletions+' 行 · 抽取 '+samples.length+' 个文件'}
 }

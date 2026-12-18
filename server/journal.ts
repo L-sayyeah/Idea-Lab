@@ -43,7 +43,11 @@ export async function journal(user:User,params:URLSearchParams){
    AND ($4::timestamptz IS NULL OR (j.happened_at,j.id)<($4,$5::integer))
   ORDER BY j.happened_at DESC,j.id DESC LIMIT 21
  `,[user.id,idea,q,cursor,last])
- return {entries:result.rows.slice(0,20),more:result.rows.length>20}
+ const drafts=cursor||q?[]:(await pool.query(`SELECT d.id,d.token,d.idea,d.at,d.day,d.body,i.title
+  FROM lab.daily_drafts d JOIN public.ideas i ON i.id=d.idea JOIN lab.project p ON p.idea=i.id
+  WHERE i.account_id=$1 AND ($2::integer IS NULL OR i.id=$2) AND d.repo_id::text=p.feed->>'id'
+  ORDER BY d.at DESC,d.id DESC LIMIT 20`,[user.id,idea])).rows
+ return {drafts,entries:result.rows.slice(0,20),more:result.rows.length>20}
 }
 
 interface Input {at?:unknown;body?:unknown;idea?:unknown;version?:unknown;confirmId?:unknown}
@@ -74,4 +78,20 @@ export async function writeJournal(user:User,id:number|null,remove:boolean,data:
     WHERE id=$1 AND author=$5 AND version=$6 RETURNING id`,[id,idea,at,body,user.id,data.version])
  ensure(result.rowCount,'日志已更改，请刷新后再试。',409)
  return {id:result.rows[0].id}
+}
+
+// Claim a draft and persist the edited journal in one statement. Neither a
+// stale editor nor two concurrent clicks can consume the same revision twice.
+export async function handleDraft(account:number,data:Record<string,unknown>){
+ const {id,action,token}=data
+ ensure(validId(id)&&typeof token==='string'&&(action==='save'||action==='ignore'),'草稿操作无效。')
+ const save=action==='save'
+ const values=[account,id,token,...(save?[instant(data.at),clean(data.body,12000,true)]:[])]
+ const result=await pool.query(`WITH claimed AS (
+  DELETE FROM lab.daily_drafts d USING public.ideas i,lab.project p WHERE d.id=$2 AND d.token=$3
+   AND i.id=d.idea AND i.account_id=$1 AND p.idea=i.id AND d.repo_id::text=p.feed->>'id'
+   RETURNING d.idea
+ ) `+(save?'INSERT INTO lab.journal(author,idea,happened_at,body) SELECT $1,idea,$4,$5 FROM claimed RETURNING id':'SELECT idea FROM claimed'),values)
+ ensure(result.rowCount,'草稿已更新或处理，请重新打开。',409)
+ return {ok:true}
 }

@@ -20,9 +20,10 @@ import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
 import type {Project} from './integration'
+import {projectLabel} from './automation'
 import {codeSummary,readableTitle} from './codeVersions'
 
-type Props = {user: User; publicUrl: string; onSettings: () => void; onLogout: () => void}
+type Props = {version: string; user: User; publicUrl: string; onSettings: () => void; onLogout: () => void}
 type Filter = Idea['stage'] | 'all' | 'archive'
 type Editor = 'edit' | 'practice' | 'publish' | 'ai' | 'notebook' | 'delete'
 type Popup = {kind: Editor; idea: Idea}
@@ -54,7 +55,7 @@ function Stage({idea}: {idea: Idea}) {
   </span>
 }
 
-function Header({user,publicUrl,onLogout,onSettings,models,github,journal}: Props&{journal:boolean;models:()=>void;github:()=>void}) {
+function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal}: Props&{journal:boolean;models:()=>void;github:()=>void}) {
   const [menu,setMenu] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -77,8 +78,9 @@ function Header({user,publicUrl,onLogout,onSettings,models,github,journal}: Prop
   }, [menu])
   return <header className="il-head">
     <div className="il-wrap il-headbar">
-      <a href="#library" className="il-brand" aria-label="IDEA LAB 创意库">
-        <img alt="" src="/art/mark.svg" width="31" height="31"/>Idea Lab
+      <a href="#library" className="il-brand" aria-label={`IDEA LAB v${version} 创意库`}>
+        <img alt="" src="/art/mark.svg" width="31" height="31"/>
+        <span className="il-wordmark">Idea Lab<small className="lab-version">v{version}</small></span>
       </a>
       <a href="#library" className="studio-section" aria-current={journal?undefined:'page'}>创意库</a>
       <a href="#journal" className="journal-link" aria-current={journal?'page':undefined} aria-label="开发日志"><span>开发</span>日志</a>
@@ -118,10 +120,10 @@ function Attachment({file}: {file: Asset}) {
   </a>
 }
 
-function Details({idea,publicUrl,edit,update,busy,open,project,changed,saved,models}: {
+function Details({ideas,idea,publicUrl,edit,update,busy,open,project,changed,saved,models}: {
   saved:(item:Idea,message:string)=>void;models:()=>void
   open:(mode:'link'|'versions')=>void;project?:Project;changed:()=>void
-  idea: Idea; publicUrl:string; edit:(kind: Editor) => void;
+  ideas:Idea[];idea: Idea; publicUrl:string; edit:(kind: Editor) => void;
   update:(changes: Partial<Idea>,message: string) => void; busy:boolean
 }) {
   const posted = idea.showcase?.live
@@ -176,7 +178,7 @@ function Details({idea,publicUrl,edit,update,busy,open,project,changed,saved,mod
       {!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
       {!idea.archived && <button className="il-link il-ai" disabled={busy} onClick={() => edit('ai')}><Sparkles size={16}/>帮我整理</button>}
     </div>
-    <ProjectPages key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
+    <ProjectPages ideas={ideas} key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
     <section className="il-history" id="practice">
       <h2>实践记录 <span>{String(idea.experiments.length).padStart(2,'0')}</span></h2>
       {project&&!idea.archived&&<PracticeAssistant key={idea.id+'-'+project.feed.id} project={project}
@@ -261,7 +263,7 @@ export default function Workspace(props: Props) {
     })
   }
 
-  const waiting=projects.some(p=>p.agent?.draft?.pending&&!p.paused)
+  const waiting=projects.some(p=>(p.agent?.draft?.pending||p.automation?.queued)&&!p.paused)
   useEffect(()=>{
     if(!waiting)return
     const timer=window.setInterval(()=>{if(!document.hidden)refreshProjects()},3000)
@@ -384,9 +386,9 @@ export default function Workspace(props: Props) {
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
     {ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
-      journal ? <main className="il-wrap journal-page"><Journal ideas={ideas}/></main> :
+      journal ? <main className="il-wrap journal-page"><Journal ideas={ideas} changed={refreshProjects}/></main> :
       id !== null ? (selected ?
-        <Details idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
+        <Details ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
           models={()=>configure(true)} saved={received}
           edit={kind => setPopup({kind,idea:selected})}
           update={(data,message) => void save('/api/ideas/'+id,data,message)}/> :
@@ -433,13 +435,13 @@ export default function Workspace(props: Props) {
               const latest = idea.experiments[0]?.result || (idea.description !== idea.title ? idea.description : '')
               const project=projects.find(p=>p.idea===idea.id)
               const feed=project?.feed
-              const badge=project?codeSummary(project.feed,project.marks).label:''
+              const badge=project?projectLabel(project)||codeSummary(project.feed,project.marks).label:''
               return <li key={idea.id}>
                 <a className="il-line" href={'#idea/'+idea.id}>
                   <img alt="" src={coverPath(idea.art,idea.id)} loading="lazy"/>
                   <span className="il-desc">
                     <strong>{idea.title}</strong>
-                    {feed&&<small className="gh-mini"><Github size={13}/> {!idea.archived&&project?.agent?.draft&&<b className="practice-flag">实践待确认</b>} {badge||'项目主线'} · {feed.milestone?.total?feed.milestone.done+'/'+feed.milestone.total+' 已关闭':readableTitle(feed.commits[0]?.title||'暂无提交')}</small>}
+                    {feed&&<small className="gh-mini"><Github size={13}/> {!idea.archived&&project?.agent?.draft&&<b className="practice-flag">实践待确认</b>} {badge||'项目主线'} · {!!project?.drafts&&'日志待确认 · '} {feed.milestone?.total?feed.milestone.done+'/'+feed.milestone.total+' 已关闭':readableTitle(feed.commits[0]?.title||'暂无提交')}</small>}
                     {(!feed||!grid)&&(latest ? <span>{latest}</span> : !!idea.tags.length && <span>#{idea.tags.join('　#')}</span>)}
                   </span>
                   <Stage idea={idea}/>

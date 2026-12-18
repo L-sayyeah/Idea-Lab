@@ -7,6 +7,9 @@ import {connect,db,ensure,clean,ownIdea,list,ideas,addIdea,edit,safeUser,samples
 import {showcase,bootstrapSite} from './publish.ts'
 import {practice,download} from './media.ts'
 import {modelRequest,preferences} from './ai.ts'
+import {initAutomation,manage,timeline} from './automation.ts'
+import {startCodeReview} from './codeReview.ts'
+import {handleDraft} from './journal.ts'
 import {initGitHub} from './githubAccounts.ts'
 import {isolateAccounts} from './isolation.ts'
 import {readJson,validateBody} from './inputs.ts'
@@ -117,6 +120,7 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   for(const [k,s] of sessions)if(k!==key&&s.user.id===user.id)sessions.delete(k)
   return {ok:true}
  }
+ if(path==='/api/drafts')return handleDraft(user.id,data)
  const logPath=path.match(/^\/api\/journal(?:\/(\d+)(\/delete)?)?$/)
  if(logPath)return writeJournal(user,logPath[1]?Number(logPath[1]):null,!!logPath[2],data)
  const owner=user.role==='owner'
@@ -143,12 +147,16 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   const r=await addIdea(user.id,data)
   return (await ideas(user.id,Number(r.id)))[0]
  }
- const match=path.match(/^\/api\/ideas\/(\d+)(?:\/(experiments|showcase|restore|delete|agent))?$/)
+ const match=path.match(/^\/api\/ideas\/(\d+)(?:\/(experiments|showcase|restore|delete|agent|automation))?$/)
  ensure(match,'没有这个接口。',404)
  if(match[2]==='delete'){
   return deleteIdea(user.id,Number(match[1]),data)
  }
  const row=await ownIdea(user.id,Number(match[1]))
+ if(match[2]==='automation'){
+  await manage(row.id,{user:user.id,data})
+  return {ok:true}
+ }
  if(match[2]==='agent'){
   await processPractice(row.id,{user:user.id,data})
   return (await ideas(user.id,row.id))[0]
@@ -236,6 +244,11 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  }
  if(path==='/api/journal')return json(res,await journal(user,new URL(req.url!,'http://localhost').searchParams))
  if(path==='/api/ideas')return json(res,await ideas(user.id))
+ const versionsPath=path.match(/^\/api\/ideas\/(\d+)\/timeline$/)
+ if(versionsPath){
+  const id=Number(versionsPath[1]);await ownIdea(user.id,id)
+  return json(res,await timeline(user.id,id,Number(new URL(req.url!,'http://localhost').searchParams.get('before')||2147483647)))
+ }
  const history=path.match(/^\/api\/ideas\/(\d+)\/versions$/)
  if(history){
   const id=Number(history[1]);await ownIdea(user.id,id)
@@ -251,8 +264,10 @@ await initHistory()
 await initJournal()
 await isolateAccounts()
 await initGitHub()
+await initAutomation()
 await cleanupDeletedFiles()
 startPracticeAgent()
+startCodeReview()
 schedule()
 await bootstrapSite()
 createServer((req,res)=>{serve(req,res).catch(err=>{

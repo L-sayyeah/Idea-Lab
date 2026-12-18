@@ -2,7 +2,7 @@ import type {Idea} from './types'
 export type Profile = Pick<Idea,'title'|'description'|'stage'|'art'|'tags'|'notebook'>
 export interface Revision {id:number;content:Profile;at:string;repo:string|null;sha:string|null;from:number|null}
 export interface Repository {id:number;name:string;private:boolean;branch:string;description:string}
-export interface Change {sha:string;title:string;at:string}
+export interface Change {breaking?:boolean;sha:string;title:string;at:string}
 export interface Iteration {branch:string;major:number;sha:string;head?:Change}
 export interface Branch extends Iteration {review?:{title:string;number:number;state:'open'|'merged'|'closed'}}
 export interface Readme {sha:string;path:string;cut:boolean;body?:string;images?:Record<string,string>}
@@ -17,7 +17,7 @@ export interface Feed extends Repository {
  pull:{title:string;number:number;merged:boolean}|null; missing:string[]; code?:CodeInfo;intervalMinutes?:number
 }
 export interface Connection {login:string;kind:'app'|'token'|'public'|'none';install:string;manage:string}
-export interface Project {idea:number;feed:Feed;at:string;error:string|null;marks:CodeMark[];nextAt?:string;syncing?:boolean;paused?:boolean;agent?:PracticeAgent}
+export interface Project {automation?:import('./automation').Manager;drafts?:number;idea:number;feed:Feed;at:string;error:string|null;marks:CodeMark[];nextAt?:string;syncing?:boolean;paused?:boolean;agent?:PracticeAgent}
 export type PracticeMode='review'|'auto'|'off'
 export interface Evidence {kind:'提交'|'合并'|'发行'|'大版本'|'分支'; title:string; url:string; at?:string}
 export interface PracticeDraft {

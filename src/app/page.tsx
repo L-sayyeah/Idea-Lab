@@ -49,7 +49,7 @@ function Access({session,onLogin}:{session:Session,onLogin:(u:User)=>void}){
   catch(e){setError(message(e))}finally{setBusy(false)}
  }
  return <main className="gate">
-  <header className="gate-top"><span><img src="/art/mark.svg" width="38" height="38" alt=""/>Idea Lab</span>{session.publicUrl&&<a href={session.publicUrl+'/'} target="_blank" rel="noreferrer">作品集 <ArrowUpRight size={16}/></a>}</header>
+  <header className="gate-top"><span><img src="/art/mark.svg" width="38" height="38" alt=""/>Idea Lab<small className="lab-version">v{session.version}</small></span>{session.publicUrl&&<a href={session.publicUrl+'/'} target="_blank" rel="noreferrer">作品集 <ArrowUpRight size={16}/></a>}</header>
   <div className="gate-landing">
    <section className="gate-visual"><span className="gate-index">01　/　ORBIT</span>
     <div className="gate-copy"><h1>创意实验室</h1><p>从最初的想法，到可以分享的作品。</p></div>
@@ -181,7 +181,7 @@ export default function Page(){
  if(!session)return <div className="gate gate-loading"><img src="/art/mark.svg" width="48" height="48" alt="IDEA LAB"/>{error?<><p>{error}</p><button className="gate-action" onClick={refresh}>重试</button></>:<span>正在连接创意实验室…</span>}</div>
  if(!session.user)return <Access session={session} onLogin={u=>setSession({...session,user:u,setup:false})}/>
  if(session.user.mustChange)return <FirstPassword user={session.user} done={u=>setSession({...session,user:u})} logout={logout}/>
- return <><Workspace key={session.user.id} user={session.user} onSettings={()=>show(true)} onLogout={logout} publicUrl={session.publicUrl}/>
+ return <><Workspace key={session.user.id} version={session.version} user={session.user} onSettings={()=>show(true)} onLogout={logout} publicUrl={session.publicUrl}/>
  {settings&&<Settings user={session.user} version={session.version} close={()=>show(false)}/>}</>
 }
 

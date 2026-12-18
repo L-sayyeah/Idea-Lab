@@ -1,3 +1,4 @@
+import {manage} from './automation.ts'
 import {randomUUID} from 'node:crypto'
 import type {PoolClient} from 'pg'
 import {ensure,clean,pool,Problem} from './store.ts'
@@ -170,6 +171,7 @@ function startWorker(){
 }
 
 export async function onProjectChange(id:number){
+ try{await manage(id)}catch{console.warn('Project automation deferred for idea',id)}
  try{await processPractice(id)}catch{console.warn('Practice scan deferred for idea',id)}
 }
 export function startPracticeAgent(){

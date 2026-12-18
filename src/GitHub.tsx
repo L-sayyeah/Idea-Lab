@@ -107,7 +107,7 @@ export function GitHubPanel({account,idea,close,linked}:PickerProps & {account:n
    {status&&status.kind!=='none'&&<>
     <div className="gh-line"><div className="gh-grow"><strong><Github size={18}/> @{status.login}</strong>
      <p>{pending?'等待安装应用':status.kind==='public'?'公开资料 · 未授权':status.kind==='app'?'GitHub App · 已连接':'个人令牌 · 已连接'}</p></div>
-     <button className="il-link" onClick={()=>{if(confirm('断开后将清除你的本地授权和仓库关联，保留创意和历史版本。其他账号不受影响。若需撤销 GitHub 端权限，请在 GitHub 设置中操作。'))void run(async()=>{
+     <button className="il-link" onClick={()=>{if(confirm('断开后将清除你的本地授权、仓库关联、自动管理设置和未确认草稿，保留创意和历史版本。其他账号不受影响。若需撤销 GitHub 端权限，请在 GitHub 设置中操作。'))void run(async()=>{
        setStatus(await api(gh+'disconnect',{}));setList([]);setTarget('');linked()
      })}}>断开连接</button>
     </div>
@@ -214,7 +214,7 @@ export function Progress({project,changed,archived}:{project:Project;changed:()=
  const more=f.code&&(f.code.tags.more||f.code.releases.more||f.code.iterations.more)
  const available=f.commits.some(c=>!marks.some(m=>m.sha===c.sha))
  async function act(op:'unlink'|'unmark',mark?:CodeMark){
-  if(op==='unlink'&&!confirm('停止跟踪这个仓库？已有创意、历史记录和本地标记保留。'))return
+  if(op==='unlink'&&!confirm('停止跟踪这个仓库？待确认草稿和自动管理设置将清除，已有创意、版本历史和本地标记保留。'))return
   if(mark&&!confirm('移除本地 v'+mark.major+' 标记？GitHub 上的代码和版本不受影响。'))return
   setBusy(true);setError('')
   try{await api(gh+op,{id:project.idea,repo:f.id,major:mark?.major,sha:mark?.sha})}catch(e){setError(err(e))}finally{setBusy(false);changed()}
@@ -223,7 +223,7 @@ export function Progress({project,changed,archived}:{project:Project;changed:()=
   <Branches project={project}/>
   <div className="gh-versions">
    <div className="gh-line">
-    <span><Tag size={15}/>代码版本</span>
+    <span><Tag size={15}/>GitHub 版本与本地标记</span>
     {stable&&<span className="gh-stable"><Outside url={versionURL(stable)}>{stable.tag}</Outside>{stable.release?'正式发布':'Git 标签'}</span>}
     {marks[0]&&<span className="gh-local">本地 v{marks[0].major} · {marks[0].title}</span>}
     {!stable&&!marks.length&&<span>{!f.code?'等待同步':f.missing.some(s=>['标签','发行版'].includes(s))?'版本信息不完整':'暂无稳定版本'}</span>}

@@ -8,11 +8,14 @@ const session=await get(base+'/api/session')
 assert.equal(session.status,200)
 const state=await session.json()
 assert.equal(state.user,null)
+const manifest=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'))
+assert.equal(state.version,manifest.version,'工作区运行版本和源码版本不一致，请重新构建并启动应用。')
+console.log('IDEA LAB v'+state.version)
 assert.equal(state.publicUrl,site)
 for(const path of ['/','/art/mark.svg','/art/atlas/eclipse.webp','/art/atlas/4-1.webp']){
  for(const root of [base,site])assert.equal((await get(root+path)).status,200,root+path)
 }
-for(const path of ['/api/ideas','/api/journal','/api/models','/api/assets/1','/api/users','/api/github/status','/api/github/projects','/api/github/readme/1','/api/github/readme-image/1/'+'0'.repeat(64),'/api/ideas/1/versions']){
+for(const path of ['/api/ideas','/api/journal','/api/models','/api/assets/1','/api/users','/api/github/status','/api/github/projects','/api/github/readme/1','/api/github/readme-image/1/'+'0'.repeat(64),'/api/ideas/1/versions','/api/ideas/1/timeline']){
  assert.equal((await get(base+path)).status,401,path)
  assert.equal((await get(site+path)).status,404,path)
 }

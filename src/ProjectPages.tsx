@@ -3,6 +3,8 @@ import {useEffect,useState} from 'react'
 import {ArrowUpRight,BookOpen,NotebookPen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
 import {api} from './client'
 import {Progress} from './GitHub'
+import {Automation} from './AutomationPanel'
+import {projectLabel} from './automation'
 import {Journal} from './Journal'
 import {Markdown} from './Markdown'
 import {fileURL} from './markdownTree'
@@ -66,7 +68,19 @@ function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;
  </div>
 }
 
-export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
+function Related({idea,ideas}:{idea:Idea;ideas:Idea[]}){
+ const terms=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('zh',{granularity:'word'}).segment(idea.title)).filter(t=>t.isWordLike).map(t=>t.segment):[]
+ const words=[...new Set([...idea.tags,...terms,...((idea.title+' '+idea.description).match(/[a-zA-Z][a-zA-Z0-9+#.-]{2,}/g)||[])])]
+  .map(t=>t.toLowerCase()).filter(t=>t.length>1&&!['github','项目','系统','测试','一个','助手','https','http','www','com','the','and'].includes(t)).slice(0,16)
+ if(!words.length)return null
+ const list=ideas.filter(i=>i.id!==idea.id).map(i=>{
+  const text=[i.title,i.description,i.tags.join(' '),i.notebook,...i.experiments.slice(0,8).map(e=>e.method+' '+e.result)].join(' ').toLowerCase()
+  return {i,hits:words.filter(w=>text.includes(w))}
+ }).filter(r=>r.hits.length).sort((a,b)=>b.hits.length-a.hits.length).slice(0,3)
+ return list.length?<aside className="related-list"><b>相关经验</b>{list.map(({i,hits})=><a key={i.id} href={'#idea/'+i.id}>{i.title} · {hits.slice(0,2).join(' / ')}</a>)}</aside>:null
+}
+
+export function ProjectPages({ideas,idea,project,write,changed}:{ideas:Idea[];idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
  const [chosen,select]=useState<'note'|'readme'|'development'|'journal'>('note')
  const tab=project||chosen==='journal'?chosen:'note'
  const f=project?.feed
@@ -83,9 +97,9 @@ export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Pr
     <button aria-pressed={tab==='readme'} onClick={()=>select('readme')}><BookOpen size={16}/>项目 README</button>
     <button aria-pressed={tab==='development'} onClick={()=>select('development')}><GitBranch size={16}/>开发进展</button>
    </>}
-   <button aria-pressed={tab==='journal'} onClick={()=>select('journal')}><NotebookPen size={16}/>开发日志</button>
+   <button aria-pressed={tab==='journal'} onClick={()=>select('journal')}><NotebookPen size={16}/>开发日志{project?.drafts?' · '+project.drafts:''}</button>
   </nav>
-  {tab==='journal'&&<Journal ideas={[idea]} scope={idea}/>}
+  {tab==='journal'&&<Journal ideas={[idea]} scope={idea} changed={changed}/>}
   {tab==='note'&&<div className="idea-body">
    <div className="note-block">
     <div className="doc-tools"><strong>{hasText?'创意正文':'创意手记'}</strong>
@@ -100,12 +114,16 @@ export function ProjectPages({idea,project,write,changed}:{idea:Idea;project?:Pr
     <button className="dev-brief" onClick={()=>select('development')}>
      <GitBranch size={17}/><b>{tip?.category||'项目主线'}</b>
      <span>{tip?.title||readableTitle(f?.commits[0]?.title||'暂无提交')}</span>
-     {summary?.label&&<small>{summary.label}</small>}<ArrowUpRight size={15}/>
+     {(projectLabel(project)||summary?.label)&&<small>{projectLabel(project)||summary?.label}</small>}<ArrowUpRight size={15}/>
     </button>
     {!hasText&&<RepositoryDoc project={project} excerpt open={()=>select('readme')}/>}
    </>}
   </div>}
   {tab==='readme'&&project&&<RepositoryDoc project={project}/>}
-  {tab==='development'&&project&&<Progress project={project} changed={changed} archived={idea.archived}/>}
+  {tab==='note'&&<Related idea={idea} ideas={ideas}/>}
+  {tab==='development'&&project&&<>
+   <Automation key={project.feed.id} project={project} changed={changed} journal={()=>select('journal')} archived={idea.archived}/>
+   <Progress project={project} changed={changed} archived={idea.archived}/>
+  </>}
  </section>
 }

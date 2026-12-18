@@ -9,6 +9,8 @@ const fields:Record<string,string>={
  '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
  '/api/ideas/:id/showcase':'action title intro body cover demo source',
  '/api/ideas/:id/agent':'action repo version draft edit mode confirmAuto useModel consent revision',
+ '/api/drafts':'action id token body at',
+ '/api/ideas/:id/automation':'action repo revision mode daily remind useModel modelRevision consent level',
  '/api/journal':'body at idea','/api/journal/:id':'body at idea version','/api/journal/:id/delete':'confirmId version',
  '/api/ai':'revision consent text','/api/models/:op':'revision provider model base key',
  '/api/github/start':'','/api/github/finish':'state code','/api/github/installed':'','/api/github/disconnect':'',
@@ -16,8 +18,8 @@ const fields:Record<string,string>={
  '/api/github/mark':'id repo major sha title','/api/github/unmark':'id repo major sha',
  '/api/github/sync':'id','/api/github/unlink':'id repo'
 }
-const numeric=new Set(['id','repo','page','major','confirmId','art','idea','cover'])
-const flag=new Set(['samples','consent','archived','confirmAuto','useModel'])
+const numeric=new Set(['id','repo','remind','page','major','confirmId','art','idea','cover'])
+const flag=new Set(['daily','samples','consent','archived','confirmAuto','useModel'])
 const text=(v:unknown)=>typeof v==='string'&&!v.includes('\0')&&v.isWellFormed()
 const plain=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype
 export function validateBody(path:string,data:unknown){
