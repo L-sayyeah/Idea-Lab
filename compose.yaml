@@ -27,6 +27,8 @@ services:
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:?Run node scripts/init.ts}
       PUBLIC_URL: http://127.0.0.1:${SITE_PORT:-4321}
       TAILSCALE_HOSTS: ${TAILSCALE_HOSTS:-}
+      IDEALAB_MAIL_USER: ${IDEALAB_MAIL_USER:-}
+      IDEALAB_MAIL_AUTH: ${IDEALAB_MAIL_AUTH:-}
       QWEN_API_KEY: ${QWEN_API_KEY:-}
       AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-10}
     volumes:
@@ -52,4 +54,3 @@ services:
       - ./server/site.ts:/app/server/site.ts:ro
 volumes:
   postgres:
-

@@ -3,12 +3,15 @@ import {validateBody,readJson} from '../server/inputs.ts'
 
 const body={title:"O'Brien 的实验",tags:['界面'],description:'**输入保留为普通文本**'}
 validateBody('/api/ideas',body)
-validateBody('/api/register',{name:'新成员',email:'member@example.invalid',password:'example-only-1234'})
+validateBody('/api/register',{name:'新成员',email:'member@example.invalid',password:'example-only-1234',code:'012345'})
 assert.deepEqual(readJson(Buffer.from(JSON.stringify(body))),body)
 for(const [route,input] of [
  ['/api/ideas',{...body,accountId:3}],
  ['/api/users',{name:'成员',role:'owner'}],
  ['/api/register',{role:'owner'}],
+ ['/api/register/code',{email:'name@example.org',sender:'fake'}],
+ ['/api/password/reset',{email:'name@example.org',code:123456}],
+ ['/api/password/code',{email:'name@example.org',account:3}],
  ['/api/register',{accountId:1}],
  ['/api/register',{mustChange:false}],
  ['/api/register',{samples:true}],

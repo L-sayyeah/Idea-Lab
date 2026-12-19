@@ -59,10 +59,10 @@ export async function bootstrapSite(){
  const id=await active()
  if(!id||!await access(root+'/'+id+'/art/atlas/eclipse.webp').then(()=>true,()=>false)||!await access(root+'/'+id+'/index.html').then(()=>true,()=>false))await compile()
 }
-export async function showcase(row:any,data:any,owner:boolean){
+export async function showcase(row:any,data:any,publishing:boolean){
  const action=data.action
  ensure(['save','publish','withdraw'].includes(action),'操作不支持。')
- ensure(action==='save'||owner,'仅负责人可以发布或撤下。',403)
+ ensure(action!=='publish'||publishing,'账号未开通作品集发布权限。',403)
  let shared=row.shared,snapshot=null,asset=null
  if(action==='withdraw'){
    ensure(row.snapshot,'作品尚未发布。')

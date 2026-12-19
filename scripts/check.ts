@@ -23,5 +23,4 @@ for(const path of ['/.env','/current','/data/uploads','/works.json']){
  for(const root of [base,site])assert.equal((await get(root+path)).status,404,path)
 }
 console.log('通过 · 工作区、静态展示站、未登录访问限制和文件隔离')
-console.log(state.setup?'等待创建第一个负责人账号。':'负责人账号已创建。')
-
+console.log(state.setup?'等待在本机创建首个个人账号。':'已有个人账号。')

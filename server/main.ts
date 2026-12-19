@@ -22,6 +22,8 @@ import {initGitHub} from './githubAccounts.ts'
 import {isolateAccounts} from './isolation.ts'
 import {readJson,validateBody} from './inputs.ts'
 import {initJournal,journal,writeJournal} from './journal.ts'
+import {initPlatform,policy,registration,registrationGate} from './platform.ts'
+import {initRecovery,recoveryRate,requestCode,resetPassword,consumeCode} from './recovery.ts'
 import {initHistory,restore,versions} from './history.ts'
 import {deleteIdea,cleanupDeletedFiles} from './deleteIdea.ts'
 import {githubRead,githubWrite,githubImage,schedule} from './github.ts'
@@ -58,30 +60,34 @@ function checkRegistrationRate(){
  ensure(registrationTimes.length<12,'注册请求过于频繁，请稍后再试。',429)
  registrationTimes.push(now)
 }
-async function createAccount(data:any,source:'setup'|'register'|'admin'){
+async function createAccount(data:any,source:'setup'|'register'){
  const role=source==='setup'?'owner':'member'
  const email=clean(data.email,180,true).toLowerCase(),name=clean(data.name,40,true)
  ensure(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email),'邮箱格式有误。')
  passwordCheck(data.password)
+ if(source==='register')await consumeCode(email,data.code,'register')
  const users=await list('users',{email:{equals:email}})
  ensure(!users.length,'该邮箱已注册。',409)
- return safeUser(await db.create({collection:'users',data:{email,name,role,mustChange:source==='admin',password:data.password}}))
+ const user=safeUser(await db.create({collection:'users',data:{email,name,role,mustChange:false,password:data.password}}))
+ return {...user,publishing:await policy(user.id)}
 }
 function passwordCheck(p:unknown){ensure(typeof p==='string'&&p.length>=10&&p.length<=128&&p.trim().length>=10,'密码请设置为 10 至 128 位。')}
 async function authenticate(data:any){
  const email=clean(data.email,180,true).toLowerCase()
  ensure(/^[^@\s]+@[^@\s]+$/.test(email),'请填写正确的邮箱地址。')
  ensure(typeof data.password==='string'&&data.password.length<=128,'请填写登录密码。')
+ let user:User
  try{
   const login=await db.login({collection:'users',data:{email,password:data.password}})
-  return safeUser(login.user)
+  user=safeUser(login.user)
  }catch{throw new Problem('邮箱或密码不正确，连续尝试过多时请稍后再登录。',401)}
+ return {...user,publishing:await policy(user.id)}
 }
 async function parse(req:IncomingMessage,path:string){
  const multipart=path.endsWith('/experiments')||path.endsWith('/deliveries')
  const type=req.headers['content-type']||''
  ensure(multipart?type.startsWith('multipart/form-data;'):type.split(';',1)[0].trim()==='application/json','请求格式有误。',415)
- const max=path.endsWith('/deliveries')?101*1024*1024:multipart?301*1024*1024:512*1024
+ const max=path==='/api/register/code'||path.startsWith('/api/password/')?4096:path.endsWith('/deliveries')?101*1024*1024:multipart?301*1024*1024:512*1024
  const chunks:Buffer[]=[]
  let size=0
  for await(const chunk of req){size+=chunk.length;ensure(size<=max,'请求过大。',413);chunks.push(chunk)}
@@ -108,10 +114,24 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
  }
  if(path==='/api/register'){
   ensure(!user,'请先退出当前账号。',409)
-  ensure(!await fresh(),'请先完成负责人账号初始化。',409)
-  const account=await createAccount(data,'register')
+  ensure(!await fresh(),'请先在主机创建首个账号。',409)
+  const release=await registrationGate(data.invite,true)
+  const account=await createAccount(data,'register').catch(async e=>{await release();throw e})
   signIn(account,res)
   return account
+ }
+ if(path==='/api/register/code'||path==='/api/password/code'||path==='/api/password/reset'){
+  ensure(!user,'请先退出当前账号。',409)
+  if(path==='/api/register/code'){
+   ensure(!await fresh(),'请先在主机创建首个账号。',409)
+   await registrationGate(data.invite,false)
+   return requestCode(data.email,'register')
+  }
+  if(path==='/api/password/code')return requestCode(data.email,'reset')
+  passwordCheck(data.password)
+  const account=await resetPassword(data.email,data.code,data.password)
+  for(const [k,s] of sessions)if(s.user.id===account)sessions.delete(k)
+  return {ok:true}
  }
  if(path==='/api/login'){
   const account=await authenticate(data)
@@ -134,7 +154,6 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
  if(path==='/api/drafts')return handleDraft(user.id,data)
  const logPath=path.match(/^\/api\/journal(?:\/(\d+)(\/delete)?)?$/)
  if(logPath)return writeJournal(user,logPath[1]?Number(logPath[1]):null,!!logPath[2],data)
- const owner=user.role==='owner'
  if(path==='/api/password'){
   passwordCheck(data.password)
   try{await authenticate({email:user.email,password:data.current})}catch{throw new Problem('当前密码错误或尝试次数过多。')}
@@ -145,12 +164,7 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   signIn(changed,res)
   return changed
  }
- if(path==='/api/users'){
-  ensure(owner,'仅负责人可以添加成员。',403)
-  return createAccount(data,'admin')
- }
  if(path==='/api/examples'){
-  ensure(owner,'仅负责人可以加载示例。',403)
   await samples(user.id)
   return {ok:true}
  }
@@ -178,7 +192,7 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   return restore(user.id,row.id,data.version,data.expected)
  }
  if(match[2]==='experiments')await practice(row,data,user.id)
- else if(match[2]==='showcase')await showcase(row,data,owner)
+ else if(match[2]==='showcase')await showcase(row,data,!!user.publishing)
  else await edit(row,data,user.id)
  return (await ideas(user.id,row.id))[0]
 }
@@ -210,9 +224,11 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  const user=s&&s.expires>Date.now()?s.user:undefined
  if(isGet&&path==='/api/session'){
   if(user&&s)res.setHeader('X-Idea-Session',s.binding)
-  return json(res,{version:manifest.version,user:user||null,setup:!user&&await fresh(),publicUrl:local?process.env.PUBLIC_URL:''})
+  return json(res,{version:manifest.version,user:user||null,setup:!user&&await fresh(),registration:user?undefined:await registration(),publicUrl:local?process.env.PUBLIC_URL:''})
  }
- const initial=path==='/api/login'||path==='/api/setup'||path==='/api/register'
+ if(path==='/api/setup')ensure(local,'请在主机上创建首个账号。',403)
+ const recovering=path==='/api/register/code'||path==='/api/password/code'||path==='/api/password/reset'
+ const initial=recovering||path==='/api/login'||path==='/api/setup'||path==='/api/register'
  const binding=req.headers['x-idea-session']
  if(!initial){
   ensure(user&&s,'请先登录。',401)
@@ -255,15 +271,12 @@ async function serve(req:IncomingMessage,res:ServerResponse){
  if(!isGet){
   ensure(req.method==='POST','请求方法错误。',405)
   ensure(req.headers.origin==='http://'+host,'请求来源不匹配，请从当前工作区重新打开。',403)
+  if(recovering)recoveryRate()
   if(path==='/api/register')checkRegistrationRate()
   const data=await body()
   return json(res,await exclusive<unknown>(()=>post(path,key,user,data,res)))
  }
  ensure(user,'请先登录。',401)
- if(path==='/api/users'){
-  ensure(user.role==='owner','仅负责人可查看。',403)
-  return json(res,(await list('users')).map(safeUser))
- }
  if(path==='/api/journal')return json(res,await journal(user,new URL(req.url!,'http://localhost').searchParams))
  if(path==='/api/team')return json(res,await teamView(user.id,new URL(req.url!,'http://localhost').searchParams))
  const work=path.match(/^\/api\/ideas\/(\d+)\/(tasks|member-progress|activity)$/)
@@ -292,8 +305,10 @@ async function serve(req:IncomingMessage,res:ServerResponse){
 await mkdir('data/uploads',{recursive:true})
 await connect()
 await initHistory()
+await initRecovery()
 await initJournal()
 await isolateAccounts()
+await initPlatform()
 await initGitHub()
 await initTeams()
 await initTasks()

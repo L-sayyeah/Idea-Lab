@@ -3,8 +3,9 @@ import {ensure,Problem} from './store.ts'
 // Only transport fields explicitly used by the endpoint reach application code.
 // Actor, ownership, role, file paths, snapshots and sync state never come from clients.
 const fields:Record<string,string>={
- '/api/setup':'email password name samples','/api/register':'name email password','/api/login':'email password','/api/logout':'',
- '/api/logout-others':'','/api/password':'current password','/api/users':'name email password','/api/examples':'',
+ '/api/password/code':'email','/api/password/reset':'email code password',
+ '/api/setup':'email password name samples','/api/register/code':'email invite','/api/register':'name email password code invite','/api/login':'email password','/api/logout':'',
+ '/api/logout-others':'','/api/password':'current password','/api/examples':'',
  '/api/ideas':'title description tags art','/api/ideas/:id':'title description tags art stage archived notebook expectedNotebook',
  '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
  '/api/ideas/:id/showcase':'action title intro body cover demo source',

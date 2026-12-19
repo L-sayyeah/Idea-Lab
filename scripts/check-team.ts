@@ -1,3 +1,4 @@
+import {testCode} from './testInbox.ts'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {manage} from '../server/automation.ts'
@@ -26,7 +27,10 @@ async function person(name:string){
   assert.equal(response.status,status,path+' '+(data?.action||'')+' '+(output.error||response.status))
   return output
  }
- const user=await request((await request('session')).setup?'setup':'register',{email:name+sample+'@example.org',name,password:randomUUID()})
+ const email=name+sample+'@example.org'
+ const setup=(await request('session')).setup
+ if(!setup)await request('register/code',{email})
+ const user=await request(setup?'setup':'register',{email,name,password:randomUUID(),...(!setup?{code:await testCode(email,'register')}:{})})
  return {request,id:user.id}
 }
 const {request:a,id:alice}=await person('alice'),{request:b,id:bob}=await person('bob'),{request:c,id:carol}=await person('carol')

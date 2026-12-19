@@ -1,19 +1,22 @@
 'use client'
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
-import {ArrowRight,ArrowUpRight,LockKeyhole,X,LoaderCircle,Eye,EyeOff,UserPlus} from 'lucide-react'
+import {ArrowRight,ArrowUpRight,LockKeyhole,X,LoaderCircle,Eye,EyeOff} from 'lucide-react'
+import {EmailCode} from '../EmailCode'
 import Workspace from '../Workspace'
 import type {User} from '../types'
 import {api,checkSession} from '../client'
 
-type Session={version:string,user:User|null,setup:boolean,publicUrl:string}
+type Session={version:string,user:User|null,setup:boolean,registration:'open'|'closed'|'invite',publicUrl:string}
 function message(e:unknown){return e instanceof Error?e.message:'请求未完成。'}
-function AccountFields({setup=false,member=false,initialEmail='',remember}:{setup?:boolean;member?:boolean;initialEmail?:string;remember?:(email:string)=>void}){
+function AccountFields({setup=false,initialEmail='',remember,verify=false,reset=false}:{verify?:boolean;reset?:boolean;setup?:boolean;initialEmail?:string;remember?:(email:string)=>void}){
  const [show,toggle]=useState(false)
+ const [address,setAddress]=useState(initialEmail)
  return <>
- {(setup||member)&&<label>称呼<input name="name" autoComplete={member?'off':'nickname'} placeholder="你的名字或昵称" required maxLength={40}/></label>}
- <label>邮箱<input name="email" type="email" defaultValue={initialEmail} onChange={e=>remember?.(e.target.value)} autoComplete={member?'off':'username'} placeholder="name@example.com" maxLength={180} required/></label>
- <label>{member?'初始密码':'密码'}<span className="gate-secret">
- <input name="password" type={show?'text':'password'} autoComplete={member||setup?'new-password':'current-password'} minLength={10} maxLength={128} placeholder={member||setup?'至少 10 位字符':'输入登录密码'} required/>
+ {setup&&<label>称呼<input name="name" autoComplete="nickname" placeholder="你的名字或昵称" required maxLength={40}/></label>}
+ <label>邮箱<input name="email" type="email" defaultValue={initialEmail} onChange={e=>{remember?.(e.target.value);setAddress(e.target.value)}} autoComplete="username" placeholder="name@example.com" maxLength={180} required/></label>
+ {verify&&<EmailCode key={address} reset={reset}/>}
+ <label>{reset?'新密码':'密码'}<span className="gate-secret">
+ <input name="password" type={show?'text':'password'} autoComplete={setup||reset?'new-password':'current-password'} minLength={10} maxLength={128} placeholder={setup||reset?'至少 10 位字符':'输入登录密码'} required/>
  <button type="button" aria-label={show?'隐藏密码':'显示密码'} onClick={()=>toggle(!show)}>{show?<EyeOff size={18}/>:<Eye size={18}/>}</button>
  </span></label>
  </>
@@ -21,28 +24,39 @@ function AccountFields({setup=false,member=false,initialEmail='',remember}:{setu
 function Access({session,onLogin}:{session:Session,onLogin:(u:User)=>void}){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false)
  const setup=session.setup
- const [register,setRegister]=useState(()=>!setup&&location.hash==='#register')
+ const closed=session.registration==='closed',invite=session.registration==='invite'
+ const [register,setRegister]=useState(()=>!setup&&!closed&&location.hash==='#register')
+ const [reset,setReset]=useState(()=>!setup&&location.hash==='#forgot')
+ const [notice,say]=useState('')
  const email=useRef('')
  useEffect(()=>{
   function route(){
-   setRegister(!setup&&location.hash==='#register')
+   setReset(!setup&&location.hash==='#forgot')
+   setRegister(!setup&&!closed&&location.hash==='#register')
    if(/^#join\/[a-f0-9-]{29}$/i.test(location.hash))sessionStorage.setItem('team-invite',location.hash.slice(6))
    setError('')
   }
   route()
   window.addEventListener('hashchange',route)
   return ()=>window.removeEventListener('hashchange',route)
- },[setup])
+ },[setup,closed])
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   if(busy)return
   const f=new FormData(e.currentTarget)
-  if(register&&f.get('password')!==f.get('confirm')){setError('两次输入的密码不一致。');return}
+  if((register||reset)&&f.get('password')!==f.get('confirm')){setError('两次输入的密码不一致。');return}
   setBusy(true);setError('')
   try{
+   if(reset){
+    await api('/api/password/reset',{email:f.get('email'),code:f.get('code'),password:f.get('password')})
+    say('密码已重置。请使用新密码重新登录。')
+    location.hash='login'
+    return
+   }
    const account=await api<User>(setup?'/api/setup':register?'/api/register':'/api/login',{
     email:f.get('email'),password:f.get('password'),
     ...(setup||register?{name:f.get('name')}:{}),
+    ...(register?{code:f.get('code'),...(invite?{invite:f.get('invite')}:{})}:{}),
     ...(setup?{samples:f.has('samples')}:{})
    })
    if(sessionStorage.getItem('team-invite'))history.replaceState(null,'','/#join/'+sessionStorage.getItem('team-invite'))
@@ -57,19 +71,23 @@ function Access({session,onLogin}:{session:Session,onLogin:(u:User)=>void}){
    <section className="gate-visual"><span className="gate-index">01　/　ORBIT</span>
     <div className="gate-copy"><h1>创意实验室</h1><p>从最初的想法，到可以分享的作品。</p></div>
    </section>
-   <section className={'gate-form'+(register?' gate-register':'')}>
+   <section className={'gate-form'+(register||reset?' gate-register':'')}>
     <span className="gate-label"><LockKeyhole size={14}/> 本地私有工作区</span>
-    <h2>{setup?'创建负责人账号':register?'注册账号':'欢迎回来'}</h2>
-    {register&&<p className="gate-intro">创建独立的个人空间，无需邀请码。</p>}
-    <form key={register?'register':'login'} onSubmit={submit}>
-     <AccountFields setup={setup||register} initialEmail={email.current} remember={value=>{email.current=value}}/>
-     {register&&<label>确认密码<input name="confirm" type="password" autoComplete="new-password" minLength={10} maxLength={128} placeholder="再次输入密码" required/></label>}
+    <h2>{setup?'创建首个个人账号':register?'注册账号':reset?'找回密码':'欢迎回来'}</h2>
+    {register&&<p className="gate-intro">{invite?'请先输入平台注册邀请码，再用自己的邮箱获取验证码。':'用自己的邮箱获取验证码，创建个人空间。'}</p>}
+    {closed&&!reset&&!setup&&<p className="gate-intro">自助注册已关闭，已有账号可正常登录。</p>}
+    {reset&&<p className="gate-intro">输入注册时使用的邮箱，验证后设置新密码。</p>}
+    {!reset&&!register&&notice&&<p role="status" className="gate-intro">{notice}</p>}
+    <form key={register?'register':reset?'reset':'login'} onSubmit={submit}>
+     {register&&invite&&<label>平台注册邀请码<input name="invite" required maxLength={64} placeholder="与项目共创邀请码不同" autoComplete="off"/></label>}
+     <AccountFields setup={setup||register} verify={register||reset} reset={reset} initialEmail={email.current} remember={value=>{email.current=value}}/>
+     {(register||reset)&&<label>确认密码<input name="confirm" type="password" autoComplete="new-password" minLength={10} maxLength={128} placeholder="再次输入密码" required/></label>}
      {setup&&<label className="gate-check"><input type="checkbox" name="samples"/>添加 4 条示例创意</label>}
      {error&&<p role="alert">{error}</p>}
-     <button className="gate-action" disabled={busy}>{busy?<LoaderCircle size={18}/>:<>{setup?'创建并进入':register?'注册并进入':'登录'}<ArrowRight size={18}/></>}</button>
+     <button className="gate-action" disabled={busy}>{busy?<LoaderCircle size={18}/>:<>{setup?'创建并进入':register?'注册并进入':reset?'重置密码':'登录'}<ArrowRight size={18}/></>}</button>
     </form>
-    {!setup&&<p className="gate-switch">{register?'已有账号？':'还没有账号？'}
-     <a href={register?'#login':'#register'} onClick={e=>{if(busy)e.preventDefault()}}>{register?'返回登录':'注册账号'}</a>
+    {!setup&&<p className="gate-switch">{!register&&!reset&&<><a href="#forgot" onClick={e=>{if(busy)e.preventDefault();say('')}}>忘记密码？</a>{!closed&&<span>·</span>}</>}
+     {(!closed||reset)&&<a href={register||reset?'#login':'#register'} onClick={e=>{if(busy)e.preventDefault();say('')}}>{register||reset?'返回登录':'注册账号'}</a>}
     </p>}
    </section>
   </div>
@@ -103,20 +121,18 @@ function FirstPassword({user,done,logout}:{user:User;done:(u:User)=>void;logout:
 }
 function Settings({user,version,close}:{user:User,version:string,close:()=>void}){
  const modal=useRef<HTMLDialogElement>(null)
- const [users,setUsers]=useState<User[]>([]),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[error,setError]=useState('')
+ const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[error,setError]=useState('')
  useEffect(()=>{
   const el=modal.current!
   el.showModal()
-  if(user.role==='owner')api<User[]>('/api/users').then(setUsers).catch(err=>setError(message(err)))
   return ()=>el.close()
  },[user])
- async function save(e:FormEvent<HTMLFormElement>,kind:'users'|'password'|'examples'|'logout-others'){
+ async function save(e:FormEvent<HTMLFormElement>,kind:'password'|'examples'|'logout-others'){
   e.preventDefault();const form=e.currentTarget
   setBusy(true);setError('');setNote('')
   try{
-   const r=await api<User>('/api/'+kind,Object.fromEntries(new FormData(form)))
-   if(kind==='users'){setUsers(old=>[...old,r]);setNote('成员已添加。请私下告知初始密码。')}
-   else if(kind==='logout-others')setNote('其他设备的登录会话已失效。')
+   await api<User>('/api/'+kind,Object.fromEntries(new FormData(form)))
+   if(kind==='logout-others')setNote('其他设备的登录会话已失效。')
    else if(kind==='password')setNote('密码已修改，其他会话已退出。')
    else {window.location.replace('/');window.location.reload()}
    form.reset()
@@ -124,8 +140,9 @@ function Settings({user,version,close}:{user:User,version:string,close:()=>void}
  }
  return <dialog ref={modal} className="gate gate-dialog" onCancel={close}>
   <header><h2>账号设置</h2><button aria-label="关闭" onClick={close}><X size={20}/></button></header>
-  <p>{user.name} · {user.email} · {user.role==='owner'?'负责人':'成员'}</p>
-  <p>个人空间仅自己可见。已发布的作品仍可公开访问。</p>
+  <p>{user.name} · {user.email} · 个人账号</p>
+  <p>你是自己创建的创意的负责人。加入其他创意时，权限由该项目分配。</p>
+  <p>公共作品集 · {user.publishing?'已开通发布权限':'可保存私人草稿'}</p>
   <p>IDEA LAB · v{version}</p>
 
   <details><summary>修改密码</summary>
@@ -139,19 +156,10 @@ function Settings({user,version,close}:{user:User,version:string,close:()=>void}
    <form onSubmit={e=>save(e,'logout-others')}><p>保留当前浏览器，退出此账号在其他浏览器或设备上的登录。</p>
     <button className="gate-action" disabled={busy}>退出其他设备</button></form>
   </details>
-  {user.role==='owner'&&<>
-   <details><summary>工作区成员 · {users.length}</summary>
-    {users.map(u=><div key={u.id} className="gate-member"><span>{u.name} · {u.email}</span>{u.role==='owner'?'负责人':'成员'}</div>)}
-    <p>成员可以在登录页自行注册，也可以由你添加。由你添加的成员首次登录须更换初始密码。每个账号的创意和日志仅本人可见。</p>
-    <form onSubmit={e=>save(e,'users')}>
-     <AccountFields member/><button className="gate-action" disabled={busy}><UserPlus size={16}/>添加成员</button>
-    </form>
-   </details>
-   <details><summary>示例创意</summary>
+  <details><summary>示例创意</summary>
     <form onSubmit={e=>save(e,'examples')}><p>仅在空白创意库中添加 4 条可编辑的示例，不会发布到作品集。</p>
     <button className="gate-action" disabled={busy}>添加示例</button></form>
    </details>
-  </>}
   {note&&<p role="status">{note}</p>}{error&&<p role="alert">{error}</p>}
  </dialog>
 }

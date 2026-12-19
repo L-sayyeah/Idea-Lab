@@ -311,7 +311,7 @@ export function PublishEditor({idea,owner,publicUrl,close,saved}: Props & {owner
   return <Sheet {...task} wide close={close} title={{edit:'整理为作品',preview:'发布预览',withdraw:'撤下作品'}[mode]}
     submit={() => { if (mode === 'edit') action('preview') }}
     footer={mode === 'edit' ? <>
-      {owner && draft?.live && <button className="il-link il-danger" type="button" onClick={() => change('withdraw')}>撤下作品</button>}
+      {draft?.live && <button className="il-link il-danger" type="button" onClick={() => change('withdraw')}>撤下作品</button>}
       <button className="il-btn" type="button" onClick={() => action('save')}>保存草稿</button>
       <button className="il-btn il-primary" type="submit"><Eye size={16}/>预览作品</button>
     </> : mode === 'preview' ? <>
@@ -346,7 +346,7 @@ export function PublishEditor({idea,owner,publicUrl,close,saved}: Props & {owner
         <label>源码地址（选填）<input type="url" maxLength={2048} placeholder="https://" value={source} onChange={e => setSource(e.target.value)}/></label>
       </div>
     </> : mode === 'preview' ? <>
-      <p className="il-hint">{canPublish ? '请确认封面、文字和外链都可以对外公开。' : owner ? '请先恢复归档或将创意标记为已验证。' : '草稿仅保存在你的个人空间，不会对外发布。'}</p>
+      <p className="il-hint">{canPublish ? '请确认封面、文字和外链都可以对外公开。' : owner ? '请先恢复归档或将创意标记为已验证。' : '草稿仅自己可见。发布到公共作品集需由平台管理员开通权限。'}</p>
       <article className="il-preview">
         <img alt="公开封面" src={covers.find(item => item.id === cover)?.src}/>
         <h2>{title}</h2><p>{intro}</p>

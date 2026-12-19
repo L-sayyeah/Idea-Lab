@@ -58,7 +58,7 @@ export async function connect(){
  db=await getPayload({config})
  Object.assign(process.env,{NODE_ENV:'production'})
 }
-export const safeUser=(u:any):User=>({id:u.id,email:u.email,name:u.name,role:u.role,mustChange:u.mustChange===true})
+export const safeUser=(u:any):User=>({id:u.id,email:u.email,name:u.name,mustChange:u.mustChange===true})
 export const safeAsset=(a:any):Asset=>({id:a.id,filename:a.filename,mimeType:a.mimeType,filesize:a.filesize})
 export const list=async(collection:string,where:any={},sort='-createdAt')=>(await db.find({collection,where,limit:0,pagination:false,depth:0,sort})).docs as any[]
 export function recordId(value:unknown):asserts value is number{

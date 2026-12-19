@@ -26,6 +26,7 @@
     "lucide-react": "^0.577.0",
     "mdast-util-to-hast": "13.2.2",
     "next": "^16.4.5",
+    "nodemailer": "10.6.8",
     "octokit": "5.0.7",
     "payload": "3.96.0",
     "pg": "^8.16.3",

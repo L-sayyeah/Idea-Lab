@@ -489,7 +489,7 @@ export default function Workspace(props: Props) {
         manage={()=>setPopup({kind:'publish',idea:popup.idea})} removed={removed}/>}
       {popup.kind === 'notebook' && <NotebookEditor {...editorProps}/>}
       {popup.kind === 'practice' && <PracticeEditor {...editorProps}/>}
-      {popup.kind === 'publish' && <PublishEditor {...editorProps} owner={props.user.role === 'owner'} publicUrl={props.publicUrl}/>}
+      {popup.kind === 'publish' && <PublishEditor {...editorProps} owner={!!props.user.publishing} publicUrl={props.publicUrl}/>}
       {popup.kind === 'ai' && <Assistant {...editorProps} revision={modelRevision} configure={()=>configure(true)}/>}
     </>}
     {models&&<Models close={closeModels}/>}
