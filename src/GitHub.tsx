@@ -5,6 +5,7 @@ import {api} from './client'
 import type {Idea} from './types'
 import type {CodeMark,Connection,Project,Repository,Revision,Profile} from './integration'
 import {branchTitle,codeSummary,readableTitle} from './codeVersions'
+import {labelCommits} from './commitVersions'
 import './github.css'
 
 const when=(v:string)=>new Date(v).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
@@ -262,7 +263,7 @@ export function Progress({project,changed,archived}:{project:Project;changed:()=
   </div>}
   {f.pull&&<div className="gh-line"><GitPullRequest size={15}/><Outside url={url+'/pull/'+f.pull.number}>#{f.pull.number} {f.pull.title} {f.pull.merged?'· 已合并':''}</Outside></div>}
   {f.commits.length?<details><summary>最近提交　{readableTitle(f.commits[0].title)}</summary>
-   {f.commits.map(c=><div key={c.sha} className="gh-commit"><Outside url={url+'/commit/'+c.sha}><code>{c.sha.slice(0,7)}</code> {c.title}</Outside><time>{when(c.at)}</time></div>)}
+   {labelCommits(f.commits,f.code?.tags.items||[],[],project.automation).map(c=><div key={c.sha} className="gh-commit"><Outside url={url+'/commit/'+c.sha}>{c.badges.map(b=><strong className="event-badge" key={b}>{b}</strong>)} <code>{c.sha.slice(0,7)}</code> {c.title}</Outside><time>{when(c.at)}</time></div>)}
   </details>:<p>默认分支暂无提交。</p>}
   {error&&<p className="gh-alert" role="alert">{error}</p>}
   <div className="gh-line gh-synced"><span className="gh-grow"><Outside url={url+'/branches'}>查看 GitHub 分支</Outside></span>

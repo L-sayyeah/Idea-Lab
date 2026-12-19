@@ -1,5 +1,7 @@
 import {clean,ensure,pool,Problem,projectAccess,recordId} from './store.ts'
 import {client,parseRepo,change} from './github.ts'
+import {labelCommits} from '../src/commitVersions.ts'
+import type {Change as Commit} from '../src/integration.ts'
 import {policyFor} from './deliverySchema.ts'
 import {getAccount} from './githubAccounts.ts'
 
@@ -148,9 +150,23 @@ export async function memberProgress(account:number,idea:number,page=1){
   FROM lab.project WHERE idea=$1`,[idea])).rows[0]
  ensure(source?.id,'项目尚未关联仓库。',404)
  const {id}=source
- if(page===1&&source.shared){
+ async function annotated(commits:Commit[],more:boolean,name:string,branch:string,synced?:string){
+  const {rows:[info]}=await pool.query(`SELECT p.feed#>'{code,tags,items}' AS tags,p.feed#>'{activity,items}' AS recent,m.state,
+   (SELECT jsonb_agg(batch ORDER BY id DESC) FROM lab.timeline t WHERE t.idea=p.idea AND t.repo_id=$2
+    AND (t.batch->>'sha'=ANY($3::text[]) OR EXISTS(
+     SELECT 1 FROM jsonb_array_elements(t.batch->'notes') n WHERE n->>'sha'=ANY($3::text[])))) AS history
+   FROM lab.project p LEFT JOIN lab.management m ON m.idea=p.idea AND m.repo_id=$2
+   WHERE p.idea=$1 AND p.feed->>'id'=$2::bigint::text AND ($4::boolean=false OR p.feed->>'private'='false')`,
+   [idea,id,commits.map(c=>c.sha),!!synced])
+  ensure(info,'仓库关联已变化，请刷新。',409)
   ensure((await projectAccess(account,idea)).access!=='viewer','权限已变化。',403)
-  return {id,name:source.name,branch:source.branch,commits:source.shared.items as ReturnType<typeof change>[],more:!!source.shared.more,synced:source.at}
+  const state=info.state
+  const pending=state?.pendingRemote?.version||(state?.pending?.length?'major':'')
+  return {id,name,branch,synced,more,version:state?.version,pending,mode:state?.mode,
+   commits:labelCommits(commits,info.tags||[],info.history||[],state,info.recent||[])}
+ }
+ if(page===1&&source.shared){
+  return annotated(source.shared.items,!!source.shared.more,source.name,source.branch,source.at)
  }
  try{
   const api=await client(await getAccount(account))
@@ -159,10 +175,7 @@ export async function memberProgress(account:number,idea:number,page=1){
   const target=parseRepo(repo.full_name)
   const commits=await api.request('GET /repos/{owner}/{repo}/commits',{...target,sha:repo.default_branch,per_page:30,page})
     .catch(e=>{if(e.status===409)return {data:[],headers:{link:''}};throw e})
-  ensure((await projectAccess(account,idea)).access!=='viewer','权限已变化。',403)
-  const valid=await pool.query("SELECT 1 FROM lab.project WHERE idea=$1 AND feed->>'id'=$2",[idea,id])
-  ensure(valid.rowCount,'仓库关联已更改。',409)
-  return {id,name:repo.full_name,branch:repo.default_branch,commits:commits.data.map(change),more:/rel="next"/.test(commits.headers.link||'')}
+  return annotated(commits.data.map(change),/rel="next"/.test(commits.headers.link||''),repo.full_name,repo.default_branch)
  }catch(e){
   if(e instanceof Problem)throw e
   throw new Problem('无法读取仓库进展。请检查自己的 GitHub 授权、仓库权限和网络。',403)

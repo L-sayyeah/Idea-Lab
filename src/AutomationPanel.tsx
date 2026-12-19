@@ -29,7 +29,7 @@ function Settings({p,close,write}:{p:Managed;close:()=>void;write:Write}){
   <div className="practice-modes" role="group" aria-label="版本来源">
    {(Object.keys(modes) as Mode[]).map(m=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>setMode(m)}>{modes[m]}</button>)}
   </div>
-  <p className="il-hint">{mode==='github'?'跟随最高的稳定标签或发行版。没有标签时等待发布。':mode==='local'?'每轮新提交合并升级一次。feat 升功能版本，修复升修订号，明确的不兼容变更等你确认。':'自己选择提交批次的升级级别。切换模式不会补算之前的提交。'}</p>
+  <p className="il-hint">{mode==='github'?'自动跟随稳定版本的修订和功能更新。跨主版本需负责人确认，不会自动回退。':mode==='local'?'每轮新提交合并升级一次。feat 升功能版本，修复升修订号，明确的不兼容变更等你确认。':'自己选择提交批次的升级级别。切换模式不会补算之前的提交。'}</p>
   <label className="il-consent"><input type="checkbox" checked={daily} onChange={e=>log(e.target.checked)}/>每天按提交日期生成开发日志草稿</label>
   <label>停更提醒<select value={remind} onChange={e=>days(Number(e.target.value))}>
    {[0,7,14,30,60].map(n=><option value={n} key={n}>{n?n+' 天无主线提交':'关闭'}</option>)}
@@ -70,9 +70,9 @@ export function Automation({project,changed,journal,archived}:{project:Project;c
  const latest=commits[0],ms=f.milestone
  const age=latest?Math.max(0,Math.floor((Date.now()-Date.parse(latest.at))/86400000)):0
  const idle=!!s.remind&&age>=s.remind
- const version=s.mode==='github'?stableTag(f):s.version
+ const version=s.version
  const report=s.review
- const hint=s.pending?'先核对不兼容改动，再确认本地版本。':idle?(age>=30?'建议复盘剩余任务，考虑继续推进或归档。':'建议检查阻塞项，安排一次最小验证。'):
+ const hint=s.pendingRemote?'请核对 GitHub 的新主版本，确认后更新项目版本。':s.pending?'先核对不兼容改动，再确认本地版本。':idle?(age>=30?'建议复盘剩余任务，考虑继续推进或归档。':'建议检查阻塞项，安排一次最小验证。'):
   report?.next||(!latest?'推送首次提交后会开始跟踪。':ms&&ms.total>0&&ms.done===ms.total?'里程碑任务已全部关闭，建议整理阶段成果并验证。':advice([latest]))
  const write:Write=async fields=>{
   await api('/api/ideas/'+p.idea+'/automation',{...fields,repo:f.id,revision:s.revision})
@@ -102,6 +102,13 @@ export function Automation({project,changed,journal,archived}:{project:Project;c
   {s.reviewError&&<p role="alert">{s.reviewError} 请打开自动管理重新确认设置。</p>}
   {s.gap&&<p>主线切换或上次提交已超出同步范围，记录可能不完整。</p>}
   {!archived&&<p className="auto-next"><b>{idle?'停更提醒':'下一步'}</b>　{hint}</p>}
+  {!archived&&s.pendingRemote&&<div className="auto-action">
+   <p><b>大版本待确认</b>　v{s.version} → v{s.pendingRemote.version}　{ s.pendingRemote.sha.slice(0,8) }</p>
+   <button type="button" disabled={task.busy} className="il-btn il-primary" onClick={()=>{
+    if(confirm('确认将本项目跟踪版本升级至 v'+s.pendingRemote!.version+'？只更新 Idea Lab 内的记录，不改动 GitHub。'))
+     void task.run(()=>write({action:'confirmRemote'}))
+   }}>确认跟随 v{s.pendingRemote.version}</button>
+  </div>}
   {!archived&&latest&&(s.mode==='manual'||s.pending)&&<div className="auto-action">
    {s.pending&&<p><b>大版本待确认</b> · {s.pending.length} 次改动　{s.pending.find(n=>n.breaking||n.title.includes('!'))?.title||s.pending[0]?.title}</p>}
    {(['patch','minor','major'] as Level[]).map(level=><button className="il-btn" disabled={task.busy} onClick={()=>action(level)} key={level}>{levels[level]} v{bump(s.version,level)}</button>)}

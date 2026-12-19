@@ -128,10 +128,10 @@ export function ProjectPages({ideas,idea,project,write,changed,refresh}:{refresh
    </>}
   </div>}
   {tab==='readme'&&<RepositoryDoc idea={idea} project={project}/>}
+  {tab==='development'&&idea.access==='owner'&&project&&<Automation key={project.feed.id} project={project} changed={changed} journal={()=>select('journal')} archived={idea.archived}/>}
   {tab==='development'&&<Activity key={idea.access} idea={idea} project={project} task={id=>{focusOn(id);select('tasks')}}/>}
   {tab==='note'&&<Related idea={idea} ideas={ideas}/>}
   {tab==='development'&&idea.access==='owner'&&project&&<>
-   <Automation key={project.feed.id} project={project} changed={changed} journal={()=>select('journal')} archived={idea.archived}/>
    <Progress project={project} changed={changed} archived={idea.archived}/>
   </>}
  </section>

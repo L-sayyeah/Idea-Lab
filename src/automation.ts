@@ -6,7 +6,7 @@ export type Level='patch'|'minor'|'major'
 export type Batch={sha:string;at:string;notes:Change[];reason:string;version:string}
 export interface Manager {
  revision:string; mode:Mode; daily:boolean; remind:number; version:string; lastRemote:string
- head:string; branch:string; pending?:Change[]; gap?:boolean
+ head:string; branch:string; pending?:Change[]; pendingRemote?:{version:string;sha:string}; gap?:boolean
  model?:string; review?:{sha:string;summary:string;next:string;stats:string;model:string}
  reviewError?:string; queued?:string
 }
@@ -30,7 +30,8 @@ export function stableTag(f:Feed){
 export function projectLabel(p:Project){
  const s=p.automation
  if(!s)return ''
- if(s.mode==='github')return ''
+ if(s.pendingRemote)return 'v'+s.version+' · 大版本待确认'
+ if(s.mode==='github')return s.version?'v'+s.version:''
  return s.pending?'大版本待确认':s.version?'本地 v'+s.version:''
 }
 export function summary(notes:Change[]){

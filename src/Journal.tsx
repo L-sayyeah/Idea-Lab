@@ -91,6 +91,10 @@ function Day({day}:{day:string}){
   </time>
  </h2>
 }
+function ReleaseLabels({body}:{body:string}){
+ const versions=new Set([...body.matchAll(/^版本记录 · (v\d+\.\d+\.\d+)$/gm)].map(m=>m[1]))
+ return <>{[...versions].map(v=><strong key={v} className="event-badge">{v}</strong>)}</>
+}
 function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>void;scoped:boolean}){
  const [expanded,expand]=useState(false)
  const long=e.body.length>600||e.body.split('\n').length>12
@@ -98,6 +102,7 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
   <header>
    <time dateTime={e.at} title={stamp(e.at)}>{timeOf(e.at)}</time>
    <span className="journal-author">{e.author} · {e.team?'项目共享':'仅自己'}</span>
+   <ReleaseLabels body={e.body}/>
    {e.version>1&&<small>已编辑</small>}
    <div className="journal-actions">
     {e.editable&&<button className="il-icon" aria-label="编辑日志" title="编辑日志" onClick={()=>edit({entry:e})}><Pencil size={15}/></button>}
@@ -186,7 +191,7 @@ export function Journal({ideas,scope,changed}:Context){
   {!!page?.drafts.length&&<div className="journal-inbox">
    <strong>待确认草稿 · {page.drafts.length}</strong>
    {page.drafts.map(d=><div className="journal-incoming" key={d.id}>
-    <button className="il-link" onClick={()=>edit({draft:d})}><span>{d.day}　{d.title}</span><small>{d.body.split('\n\n')[1]} · 查看并编辑</small></button>
+    <button className="il-link" onClick={()=>edit({draft:d})}><span>{d.day}　{d.title} <ReleaseLabels body={d.body}/></span><small>{d.body.split('\n\n')[1]} · 查看并编辑</small></button>
     <button className="il-link" onClick={()=>void ignore(d)}>忽略</button>
    </div>)}
   </div>}

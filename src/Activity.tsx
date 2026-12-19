@@ -10,9 +10,9 @@ const roles={owner:'负责人',editor:'共创者',viewer:'观察者'}
 const labels={approved:'任务完成',submitted:'提交验收',returned:'退回修改',supplement:'要求补充',withdrawn:'交付撤回',commit:'代码提交'}
 type Kind=keyof typeof labels
 type Event={kind:Kind;id:number;task:number;number:number;round:number;at:string;actor:string;title:string;reviewer?:string;detail?:string;outcome?:string}
-type Timeline={access:keyof typeof roles;total:number;done:number;repo:string|null;synced:string|null;items:Event[];more:boolean}
-type Code={synced?:string;id:string;name:string;branch:string;commits:Change[];more:boolean}
-type Entry={key:string;kind:Kind;at:string;actor:string;title:string;event?:Event;sha?:string}
+type Timeline={revision?:string;access:keyof typeof roles;total:number;done:number;repo:string|null;synced:string|null;items:Event[];more:boolean}
+type Code={version?:string;mode?:string;pending?:string;synced?:string;id:string;name:string;branch:string;commits:Change[];more:boolean}
+type Entry={key:string;kind:Kind;at:string;actor:string;title:string;event?:Event;sha?:string;badges?:string[]}
 const date=(t:string)=>new Date(t).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})
 const clock=(t:string)=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
 const filters={all:'全部动态',task:'任务',commit:'代码提交'}
@@ -38,7 +38,7 @@ export function Activity({idea,project,task}:{idea:Idea;project?:Project;task:(i
    warn('')
    const head=next.items[0]
    const stamp=[head?.id,head?.kind,head?.at,next.access].join(':')
-   const key=[next.repo,next.synced,next.access].join(':')
+   const key=[next.repo,next.synced,next.access,next.revision].join(':')
    const changed=key!==state.key
    const reset=mode==='refresh'||changed||(!more&&state.head!==stamp)
    if(mode==='tasks'&&!changed){
@@ -85,7 +85,7 @@ export function Activity({idea,project,task}:{idea:Idea;project?:Project;task:(i
  const items:Entry[]=[]
  if(filter!=='commit')for(const event of data?.items||[])items.push({key:event.id+event.kind,...event,event})
  if(filter!=='task')for(const c of code?.commits||[])items.push({
-  key:c.sha,sha:c.sha,kind:'commit',actor:c.author||'作者未标注',at:c.at,title:c.title
+  key:c.sha,sha:c.sha,badges:c.badges,kind:'commit',actor:c.author||'作者未标注',at:c.at,title:c.title
  })
  items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
  return <section className="il-activity" aria-label="开发进展">
@@ -97,10 +97,14 @@ export function Activity({idea,project,task}:{idea:Idea;project?:Project;task:(i
   {data?.repo&&<div className="work-filters">{(Object.keys(filters) as (keyof typeof filters)[]).map(k=>
     <button type="button" key={k} aria-pressed={filter===k} onClick={()=>choose(k)}>{filters[k]}</button>)}</div>}
   {data?.access==='viewer'&&<small>观察者视图 · 仅显示已完成的任务和完成人</small>}
+  {code?.version&&<div className="event-version"><b>v{code.version}</b>
+   {code.mode==='github'?'跟随 GitHub':code.mode==='local'?'本地自动':'手动管理'}
+   {code.pending&&<strong>大版本待确认{code.pending==='major'?'':' · v'+code.pending}</strong>}
+  </div>}
   {code&&filter!=='task'&&<small>{code.name} · 默认分支 {code.branch}{code.synced&&' · 同步于 '+clock(code.synced)}</small>}
   {notice&&<p className="gh-alert" role="status">{notice}</p>}
   {data&&!items.length&&!busy&&<p className="doc-hint">{filter==='commit'?'暂无可显示的代码提交。':'暂无动态。任务提交或验收后，记录会出现在这里。'}</p>}
-  {items.map(({key,at,title,kind,actor,event:e,sha},i)=>{
+  {items.map(({key,at,title,kind,actor,event:e,sha,badges},i)=>{
    const Icon=sha?GitCommitHorizontal:kind==='approved'?Check:kind==='submitted'?Send:Undo2
    const reviewer=e?.reviewer
    return <div key={key}>
@@ -109,6 +113,8 @@ export function Activity({idea,project,task}:{idea:Idea;project?:Project;task:(i
      <time dateTime={at}>{clock(at)}</time><i><Icon size={15}/></i>
      <div><div className="event-meta"><b>{actor}</b><span>{labels[kind]}</span>
       {e&&<small>#{e.number}{e.round>0?' · 第 '+e.round+' 轮':''}</small>}
+      {sha&&!badges?.length&&<small>未标记版本</small>}
+      {badges?.map(label=><strong className="event-badge" key={label}>{label}</strong>)}
       {sha&&<code>{sha.slice(0,7)}</code>}
      </div>
      {e?<button type="button" onClick={()=>task(e.task)}>{title}<ArrowUpRight size={13}/></button>:

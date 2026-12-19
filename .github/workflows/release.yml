@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm_major:
+        description: '大版本确认值（从上一次运行摘要复制 vX.0.0@完整提交 SHA，留空仅执行常规自动发版）'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -27,6 +32,8 @@ jobs:
         run: node scripts/check-release.ts
       - name: 生成版本记录、提交和标签
         id: release
+        env:
+          IDEALAB_CONFIRM_MAJOR: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_major || '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

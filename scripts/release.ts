@@ -14,7 +14,7 @@ function level(subject:string,body:string){
  return 0
 }
 
-export function release(root:string,write=false){
+export function release(root:string,write=false,confirmation=''){
  const git=(...args:string[])=>execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}).trimEnd()
  const read=(file:string)=>readFileSync(join(root,file),'utf8').replaceAll('\r\n','\n')
  if(git('rev-parse','--is-shallow-repository')!=='false')throw Error('请先获取完整 Git 历史和标签。')
@@ -53,6 +53,12 @@ export function release(root:string,write=false){
  const title=`chore(release): ${target} · ${reasons[highest]}`
  const summary=changes.map(c=>'- '+c.sha.slice(0,8)+' '+c.subject).join('\n')
  const message=title+'\n\nv'+current+' → '+target+'\n'+summary
+ const approval=target+'@'+git('rev-parse','HEAD')
+ if(highest===2&&confirmation!==approval){
+  if(confirmation)throw Error('确认的版本或提交已变化，请重新预览。')
+  return {current,next,message:message+'\n大版本待人工确认，未创建版本提交或标签。确认值 '+approval,pending:approval}
+ }
+ if(confirmation&&highest!==2)throw Error('本批次无需大版本确认，请重新预览。')
  if(write){
   const date=git('show','-s','--format=%as','HEAD')
   const heading='# 版本记录\n'
@@ -73,9 +79,12 @@ export function release(root:string,write=false){
 if(import.meta.main){
  const args=process.argv.slice(2)
  if(args.length&&!(args.length===1&&args[0]==='--write'))throw Error('仅支持 --write，不接受手填版本号。')
- const result=release(process.cwd(),args.length===1)
+ const result=release(process.cwd(),args.length===1,args.length===1?process.env.IDEALAB_CONFIRM_MAJOR:'')
  console.log('当前版本 v'+result.current+'\n'+result.message)
- if(process.env.GITHUB_OUTPUT&&args.length===1&&result.next){
+ if(result.pending&&process.env.GITHUB_STEP_SUMMARY){
+  writeFileSync(process.env.GITHUB_STEP_SUMMARY,'## 大版本待确认\n\n审核 main 的提交后，手动运行「自动管理版本」，在确认框填入 `'+result.pending+'`。提交变化后需重新确认。\n',{flag:'a'})
+ }
+ if(process.env.GITHUB_OUTPUT&&args.length===1&&result.next&&!result.pending){
   writeFileSync(process.env.GITHUB_OUTPUT,'tag=v'+result.next+'\n',{flag:'a'})
  }
 }

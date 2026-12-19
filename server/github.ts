@@ -82,7 +82,9 @@ type Cached=Project&{etags:Record<string,string>;feed:Feed&{reviews?:Review[];ac
 export function change(c:any):Change{
  const raw=String(c.commit.author?.name||'').trim()
  const author=c.author?.login?'@'+c.author.login:raw&&!raw.includes('@')?raw.slice(0,100):'作者未标注'
- return {sha:c.sha,author,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
+ const releaseRefs=/^chore\(release\):/i.test(c.commit.message)?
+  [...String(c.commit.message).matchAll(/^- ([a-f0-9]{8,40}) /gm)].map(m=>m[1]).slice(0,200):undefined
+ return {sha:c.sha,author,releaseRefs,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
 }
 async function readProject(a:Account|null,name:string,prior?:Cached){
  const oct=await client(a)
@@ -111,7 +113,7 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
  }
  const row=await get('metadata','',{},repoInfo,prior?.feed as Repository)
  if(prior)ensure(row.id===prior.feed.id,'原仓库已移动或替换，请核对后重新关联。',409)
- const activity=await get<Page<Change>>('activity-v1:'+row.branch,'/commits',{sha:row.branch,per_page:30},
+ const activity=await get<Page<Change>>('activity-v2:'+row.branch,'/commits',{sha:row.branch,per_page:30},
   (rows,more)=>({items:rows.map(change),more}),prior?.feed.activity||{items:[],more:false})
  const commits=activity.items.slice(0,8)
  const previousHead=prior?.feed.commits[0]?.sha

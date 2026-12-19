@@ -53,7 +53,8 @@ export async function manage(id:number,command?:Command){
   if(!stored){
    const prior=(await c.query('SELECT batch FROM lab.timeline WHERE idea=$1 AND repo_id=$2 ORDER BY id DESC LIMIT 1',keys)).rows[0]?.batch
    if(prior&&!stable)s.version=prior.version
-   if(!prior||prior.version!==s.version)add(s.version,stable?'GitHub 稳定版本基线':'本地跟踪起点',latest?[latest]:[])
+   if(!prior||prior.version!==s.version)add(s.version,stable?'GitHub 稳定版本基线':'本地跟踪起点',stable?[]:latest?[latest]:[],
+     stable?f.code?.tags.items.find(t=>t.tag.replace(/^v/i,'')===stable)?.sha||'':latest?.sha||'')
   }
   const list=f.window||f.commits
   let fresh:Change[]=[]
@@ -82,9 +83,19 @@ export async function manage(id:number,command?:Command){
    delete s.review;delete s.reviewError
    if(s.model)s.queued=latest.sha
   }
-  if(s.mode==='github'&&stable&&stable!==s.lastRemote){
-   const remote=f.code?.tags.items.find(t=>t.tag.replace(/^v/i,'')===stable)
-   add(stable,'GitHub 稳定版本',fresh,remote?.sha||'')
+  const remote=f.code?.tags.items.find(t=>t.tag.replace(/^v/i,'')===stable)
+  const remoteSha=remote?.sha||''
+  function follow(){
+   const current=s.version.split('.').map(Number),next=stable.split('.').map(Number)
+   if(next[0]>current[0]){
+    s.pendingRemote={version:stable,sha:remoteSha}
+   }else if(next[0]===current[0]&&(next[1]>current[1]||next[1]===current[1]&&next[2]>current[2])){
+    add(stable,'GitHub 稳定版本',fresh.filter(n=>n.sha===remoteSha),remoteSha)
+   }
+  }
+  if(s.mode==='github'){
+   if(s.pendingRemote&&(s.pendingRemote.version!==stable||s.pendingRemote.sha!==remoteSha))delete s.pendingRemote
+   if(!s.pendingRemote&&stable&&(stable!==s.lastRemote||Number(stable.split('.')[0])>Number(s.version.split('.')[0])))follow()
   }
   if(stable)s.lastRemote=stable
   if(command){
@@ -95,7 +106,8 @@ export async function manage(id:number,command?:Command){
     ensure((mode==='manual'||mode==='local'||mode==='github')&&typeof daily==='boolean'&&typeof useModel==='boolean'&&
      typeof remind==='number'&&[0,7,14,30,60].includes(remind),'自动管理选项无效。')
     ensure(!s.pending||mode===s.mode,'请先处理待确认的大版本。',409)
-    if(mode!==s.mode&&mode==='github'&&stable&&stable!==s.version)add(stable,'切换至 GitHub 版本',[])
+    if(mode!==s.mode&&mode==='github'&&stable&&stable!==s.version)follow()
+    if(mode!=='github')delete s.pendingRemote
     s.mode=mode;s.daily=daily;s.remind=remind
     if(useModel){
      const p=await preferences(user)
@@ -103,6 +115,11 @@ export async function manage(id:number,command?:Command){
      if(p.revision!==s.model||s.reviewError){s.queued=latest?.sha;delete s.reviewError}
      s.model=p.revision
     }else{delete s.model;delete s.queued;delete s.reviewError;delete s.review}
+   }else if(data.action==='confirmRemote'){
+    const target=s.pendingRemote
+    ensure(s.mode==='github'&&target&&target.version===stable&&target.sha===remoteSha,'目标标签已变化，请重新核对。',409)
+    add(target.version,'负责人确认 GitHub 大版本',f.commits.filter(n=>n.sha===target.sha),target.sha)
+    delete s.pendingRemote
    }else if(data.action==='dismiss'){
     ensure(s.pending,'没有待确认的大版本。',409)
     delete s.pending
@@ -117,7 +134,8 @@ export async function manage(id:number,command?:Command){
    }else ensure(false,'无法识别的操作。')
   }
   for(const batch of batches)await c.query('INSERT INTO lab.timeline(idea,repo_id,batch) VALUES ($1,$2,$3)',[...keys,batch])
-  if(s.daily&&command&&batches[0]?.sha){
+  // A tag can arrive one sync after its commit. Update an existing draft too.
+  if(s.daily&&batches[0]?.sha){
    const batch=batches[0]
    const draft=(await c.query(`SELECT * FROM lab.daily_drafts WHERE idea=$1 AND repo_id=$2
     AND notes @> $3::jsonb ORDER BY id DESC LIMIT 1 FOR UPDATE`,[...keys,JSON.stringify([{sha:batch.sha}])])).rows[0]

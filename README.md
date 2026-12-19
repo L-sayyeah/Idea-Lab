@@ -204,18 +204,20 @@ flowchart LR
 
 | 变更 | 提交示例 | 从 v1.9.0 升级到 |
 | --- | --- | --- |
-| 明确的不兼容变更 | `refactor(api)!: 移除旧接口`，或正文中单独一行 `BREAKING CHANGE: 说明` | v2.0.0 |
+| 明确的不兼容变更 | `refactor(api)!: 移除旧接口`，或正文中单独一行 `BREAKING CHANGE: 说明` | 提议 v2.0.0，等待人工确认 |
 | 新增功能 | `feat(journal): 支持导出`、`feat: 支持导出` 或 `新增功能：支持导出` | v1.10.0 |
 | 修复和其他常规代码改动 | `fix: 修复日志排序`，未标类型的代码改动也按此处理 | v1.9.1 |
 | 仅文档、测试或工作流 | 更新 README、`docs/`、`scripts/check-*.ts`、`tests/`、`*.test.*` 等 | 保持 v1.9.0 |
 
 合并分支时请把变更类型写进实际代码提交，或使用包含类型的压缩合并标题。重构规模和分支名称不会自动触发主版本升级。
 
+**大版本需要人工确认。** 推送时如果包含不兼容变更，自动流程会在运行摘要中给出 `vX.0.0@完整提交SHA`，保留当前版本。审核后由有权运行工作流的成员在 GitHub 的 Actions → 自动管理版本 → Run workflow 中选择 main，填写该确认值。若 main 已更新，需要重新预览。后续推送会继续检查整个未发布批次。修订和功能版本无需此操作。
+
 自动发版需要允许 GitHub Actions 写入本仓库的 `main` 和版本标签。流程会同步更新 `package.json`、锁文件、Compose 镜像标签及版本记录，并原子推送版本提交和带说明的 Git 标签。发版后执行 `git pull --ff-only` 同步本地分支，再按需构建和部署。远端发版不会自动重启实验室主机。
 
 - `npm run release:preview` 只预览已提交的变更，不写文件。请使用包含完整历史和标签的 Git 仓库。
 - `npm run check:release` 在临时仓库测试版本规则。
-- 离线维护可在干净的 `main` 上运行 `npm run release`，生成本地版本提交及标签。确认后使用 `git push --atomic --follow-tags origin main` 推送。自动流程检测到已发版时会跳过。
+- 离线维护可在干净的 `main` 上运行 `npm run release`，生成本地版本提交及标签。大版本需把预览给出的确认值作为本次命令的环境变量 `IDEALAB_CONFIRM_MAJOR` 传入。确认后使用 `git push --atomic --follow-tags origin main` 推送。自动流程检测到已发版时会跳过。
 
 ## 日常维护
 

@@ -1,4 +1,7 @@
 .il-activity{padding:20px clamp(14px,3vw,26px) 6px;background:white;border:1px solid var(--rule);border-radius:15px;margin-bottom:22px}
+.il-activity .event-version{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:13px;color:var(--low);margin:12px 0 6px}
+.il-activity .event-version b,.il .event-badge{background:#e4f4ee;color:#155d46;letter-spacing:.15px;padding:3px 8px;border-radius:6px;font-size:13px}
+.il-activity .event-version strong{color:#9f470f}
 .il-activity header,.il-activity footer,.event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .il-activity header{margin-bottom:14px;font-size:14px;color:var(--low)}
 .il-activity header strong{font-size:19px;letter-spacing:-.4px;margin-right:auto;color:var(--ink)}

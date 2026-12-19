@@ -7,10 +7,11 @@ export async function activity(account:number,idea:number,page=1){
  ensure(Number.isSafeInteger(page)&&page>=1&&page<=100000,'页码无效。')
  const {rows:[info]}=await pool.query(`
   SELECT p.feed->>'id' AS repo,p.at AS synced,
+   CASE WHEN $2 THEN (SELECT state->>'revision' FROM lab.management WHERE idea=i.id) END AS revision,
    (SELECT count(*)::int FROM lab.idea_tasks WHERE idea=i.id) AS total,
    (SELECT count(*)::int FROM lab.idea_tasks WHERE idea=i.id AND state='done') AS done
   FROM public.ideas i LEFT JOIN lab.project p ON p.idea=i.id
-  WHERE i.id=$1`,[idea])
+  WHERE i.id=$1`,[idea,access!=='viewer'])
  const {rows}=await pool.query(`
   WITH rounds AS (
    SELECT d.id,d.round,d.at,d.reviewed,d.status,d.opinion,d.body,d.policy,

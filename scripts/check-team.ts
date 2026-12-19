@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {manage} from '../server/automation.ts'
 import {memberProgress} from '../server/tasks.ts'
 import {deliver,review as reviewDelivery} from '../server/deliveries.ts'
 import {modelRequest} from '../server/ai.ts'
@@ -297,6 +298,41 @@ const sharedDoc=await c(doc)
 const cached={items:[{author:'@demo',sha:'e'.repeat(40),title:'checked',at}],more:false}
 await pool.query("UPDATE lab.project SET feed=feed||$1::jsonb,at=now(),error=NULL WHERE idea=$2",[JSON.stringify({private:false,activity:cached}),id])
 assert.equal((await c(route+'/member-progress')).commits[0].author,'@demo')
+const tagUpdates=async(version:string,key:string)=>{
+ const sha=key.repeat(40),feature={...cached.items[0],sha:'1'.repeat(40),title:'feat!: update'}
+ const release={sha,title:'chore(release): v'+version+' · 更新',releaseRefs:['11111111'],at}
+ const commits=[release,feature]
+ const code={tags:{items:[{tag:'v'+version,sha}],more:false},releases:{items:[],more:false},iterations:{items:[],more:false}}
+ await pool.query("UPDATE lab.project SET feed=feed||$1::jsonb WHERE idea=$2",[JSON.stringify({code,commits,activity:{items:commits,more:false}}),id])
+ await manage(id)
+ return (await pool.query('SELECT state FROM lab.management WHERE idea=$1',[id])).rows[0].state
+}
+assert.equal((await tagUpdates('1.0.0','a')).version,'1.0.0')
+assert.equal((await tagUpdates('1.0.1','b')).version,'1.0.1')
+assert.equal((await tagUpdates('1.1.0','c')).version,'1.1.0')
+const major=await tagUpdates('2.0.0','d')
+assert.equal(major.version,'1.1.0')
+assert.equal(major.pendingRemote.version,'2.0.0')
+const tagged=await c(route+'/member-progress')
+assert.deepEqual(tagged.commits[0].badges,['v2.0.0','大版本待确认'])
+assert.deepEqual(tagged.commits[1].badges,['归入 v2.0.0'])
+const confirmTag={action:'confirmRemote',repo:101,revision:major.revision}
+await c(route+'/automation',confirmTag,404)
+const updatedTag=await tagUpdates('2.0.0','e')
+await a(route+'/automation',confirmTag,409)
+const accepted={...confirmTag,revision:updatedTag.revision}
+await a(route+'/automation',accepted)
+await a(route+'/automation',accepted,409)
+assert.equal((await c(route+'/member-progress')).version,'2.0.0')
+assert.equal((await tagUpdates('1.0.0','f')).version,'2.0.0')
+const lateSha='7'.repeat(40)
+const lateCommit={sha:lateSha,at,title:'fix: late tag'}
+await pool.query("UPDATE lab.project SET feed=feed||$1::jsonb WHERE idea=$2",[JSON.stringify({commits:[lateCommit]}),id])
+await manage(id)
+await tagUpdates('2.0.1','7')
+const lateDraft=(await pool.query('SELECT versions FROM lab.daily_drafts WHERE idea=$1 ORDER BY id DESC LIMIT 1',[id])).rows[0]
+assert.ok(lateDraft.versions.includes('2.0.1'))
+console.log('PASS automatic patches and minors, major gate, tag movement, roles, no rollback, SHA labels and late tags')
 await pool.query("UPDATE lab.project SET feed=feed||$1::jsonb WHERE idea=$2",[JSON.stringify({private:true}),id])
 assert.equal(sharedDoc.readme.body,readme.body)
 assert.ok(sharedDoc.readme.images['docs/example.png'])
