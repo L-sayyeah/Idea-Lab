@@ -70,28 +70,58 @@ export async function ownIdea(account:number,id:number){
  ensure(row,'记录不存在。',404)
  return row
 }
+export async function projectAccess(account:number,id:number,write=false){
+ recordId(account);recordId(id)
+ const row=(await pool.query(`SELECT i.account_id AS owner,i.archived,
+   CASE WHEN i.account_id=$1 THEN 'owner' ELSE m.access END AS access
+   FROM public.ideas i LEFT JOIN lab.idea_members m ON m.idea=i.id AND m.account=$1
+   WHERE i.id=$2 AND (i.account_id=$1 OR m.account IS NOT NULL)`,[account,id])).rows[0]
+ ensure(row,'记录不存在。',404)
+ if(write){
+  ensure(row.access!=='viewer','观察者只能查看项目。',403)
+  ensure(!row.archived,'请先恢复已归档的创意。',409)
+ }
+ return row as {owner:number;access:'owner'|'editor'|'viewer'}
+}
 export async function ownAsset(account:number,id:number){
  recordId(account);recordId(id)
  const result=await pool.query(`SELECT a.id,a.filename,a.mime_type AS "mimeType",a.disk_name AS "diskName",a.idea_id::integer AS "ideaId"
    FROM public.assets a JOIN public.ideas i ON i.id=a.idea_id
-   WHERE a.id=$1 AND i.account_id=$2`,[id,account])
+   WHERE a.id=$1 AND (i.account_id=$2 OR EXISTS(
+     SELECT 1 FROM lab.idea_members m JOIN public.experiments e ON e.idea_id=m.idea
+     JOIN lab.team_practices t ON t.experiment=e.id AND t.shared
+     WHERE m.idea=i.id AND m.account=$2 AND e.assets @> jsonb_build_array(jsonb_build_object('id',a.id))))`,[id,account])
  const row=result.rows[0]
  ensure(row&&/^[a-f0-9-]{36}$/.test(row.diskName),'记录不存在。',404)
  return row
 }
 export async function ideas(account:number,id?:number):Promise<Idea[]>{
  recordId(account)
- const rows=id!==undefined?[await ownIdea(account,id)]:await list('ideas',{accountId:{equals:account}},'-updatedAt')
+ if(id!==undefined)await projectAccess(account,id)
+ const grants=(await pool.query(`SELECT i.id,m.access,
+  (SELECT jsonb_build_object('total',count(*),'done',count(*) FILTER(WHERE state='done'),
+    'mine',count(*) FILTER(WHERE state<>'done' AND assignee=$1))
+    FROM lab.idea_tasks WHERE idea=i.id) AS tasks,
+  (SELECT count(*)::int FROM lab.idea_members t WHERE t.idea=i.id) AS members
+  FROM public.ideas i LEFT JOIN lab.idea_members m ON m.idea=i.id AND m.account=$1
+  WHERE (i.account_id=$1 OR m.account IS NOT NULL) AND ($2::int IS NULL OR i.id=$2)`,[account,id??null])).rows
+ if(!grants.length)return []
+ const byId=new Map(grants.map(g=>[g.id,g]))
+ const rows=await list('ideas',{id:{in:grants.map(g=>g.id)}},'-updatedAt')
  if(!rows.length)return []
  const exps=await list('experiments',{ideaId:{in:rows.map(r=>r.id)}})
  const evidence=exps.length?await pool.query('SELECT * FROM lab.practice_sources WHERE experiment=ANY($1::int[])',[exps.map(e=>e.id)]):null
  const sourceById=new Map(evidence?.rows.map(s=>[s.experiment,{sources:s.sources,automatic:s.automatic}]))
+ const authors=new Map((await pool.query(`SELECT t.experiment,t.shared,u.name FROM lab.team_practices t
+  JOIN public.users u ON u.id=t.author WHERE t.experiment=ANY($1::int[])`,[exps.map(x=>x.id)])).rows.map(t=>[t.experiment,t]))
  const logs=new Map<number,any[]>()
  for(const x of exps){
+  const author=authors.get(x.id)
+  if(byId.get(x.ideaId).access&&!author?.shared)continue
   if(!logs.has(x.ideaId))logs.set(x.ideaId,[])
-  logs.get(x.ideaId)!.push({id:x.id,method:x.method,result:x.result,next:x.next||'',link:x.link||'',attachments:x.assets||[],createdAt:x.createdAt,origin:sourceById.get(x.id)})
+  logs.get(x.ideaId)!.push({id:x.id,author:author?.name,team:!!author?.shared,method:x.method,result:x.result,next:x.next||'',link:x.link||'',attachments:x.assets||[],createdAt:x.createdAt,origin:sourceById.get(x.id)})
  }
- return rows.map(r=>({id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
+ return rows.map(r=>({tasks:byId.get(r.id).tasks,access:byId.get(r.id).access||"owner",members:byId.get(r.id).members,id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.accountId===account&&r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
 }
 export const update=(row:any,data:any)=>db.update({collection:'ideas',id:row.id,data:{...data,updatedAt:new Date().toISOString()}})
 export async function addIdea(account:number,data:any){
@@ -100,7 +130,8 @@ export async function addIdea(account:number,data:any){
  const title=clean(data.title,100)||Array.from(description.split(/\r?\n/)[0]).slice(0,48).join('')
  return await db.create({collection:'ideas',data:{accountId:account,description,title,tags:tags(data.tags||[]),stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
 }
-export async function edit(row:any,data:any){
+export async function edit(row:any,data:any,actor:number){
+ if(actor!==row.accountId)ensure(Object.keys(data).every(k=>k==='notebook'||k==='expectedNotebook')&&'notebook' in data,'仅负责人能更改项目设置。',403)
  const patch:Record<string,unknown>={}
  if('stage' in data){ensure(['pending','active','verified'].includes(data.stage),'创意阶段无效。');patch.stage=data.stage}
  if('tags' in data)patch.tags=tags(data.tags)
@@ -114,7 +145,19 @@ export async function edit(row:any,data:any){
  }
  if('archived' in data){ensure(typeof data.archived==='boolean','归档状态无效。');patch.archived=data.archived}
  if('art' in data)patch.art=avatar(data.art)
- await update(row,patch)
+ if('notebook' in patch){
+  const c=await pool.connect()
+  try{
+   await c.query('BEGIN')
+   await c.query("SELECT set_config('idealab.author',$1,true)",[String(actor)])
+   const saved=await c.query(`UPDATE public.ideas i SET notebook=$2,updated_at=clock_timestamp()
+    WHERE id=$1 AND coalesce(notebook,'')=$3 AND NOT archived AND
+    (account_id=$4 OR EXISTS(SELECT 1 FROM lab.idea_members WHERE idea=i.id AND account=$4 AND access='editor'))`,
+    [row.id,patch.notebook,data.expectedNotebook,actor])
+   ensure(saved.rowCount,'创意页已更新，请先复制草稿并刷新。',409)
+   await c.query('COMMIT')
+  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+ }else await update(row,patch)
 }
 export async function samples(account:number){
  recordId(account)

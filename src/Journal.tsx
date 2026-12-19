@@ -10,7 +10,7 @@ import type {Daily} from './automation'
 import type {Idea} from './types'
 import './journal.css'
 
-type Entry={id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
+type Entry={team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
 type Page={drafts:Daily[];entries:Entry[];more:boolean}
 type Context={ideas:Idea[];scope?:Idea;changed?:()=>void}
 type Action={draft?:Daily;entry?:Entry;remove?:boolean}
@@ -21,6 +21,9 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
  const task=useTask()
  const [at,setAt]=useState(()=>localMinute(draft?new Date(draft.at):entry?new Date(entry.at):new Date()))
  const [idea,associate]=useState(draft?.idea??entry?.idea??scope?.id??null)
+ const [share,setShare]=useState(!!entry?.team)
+ const project=ideas.find(i=>i.id===idea)
+ const team=!!project&&!draft&&(project.access==='editor'||share)
  const [body,write]=useState(draft?.body||entry?.body||'')
  const [preview,show]=useState(false)
  function submit(){
@@ -37,7 +40,7 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
     done('已保存开发日志')
     return
    }
-   await api('/api/journal'+(entry?'/'+entry.id:''),{body,at:instant,idea,version:entry?.version})
+   await api('/api/journal'+(entry?'/'+entry.id:''),{body,at:instant,idea,team,version:entry?.version})
    done('已保存到 '+stamp(instant))
   })
  }
@@ -59,17 +62,20 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
   <div className="journal-fields">
    <label>日志时间<input type="datetime-local" required value={at} min="0001-01-01T00:00" max="9999-12-31T23:59" onChange={e=>setAt(e.target.value)}/></label>
    {draft||scope?<label>关联创意<input readOnly value={draft?.title||scope?.title}/></label>:
-    <label>关联创意<select value={idea??''} onChange={e=>associate(Number(e.target.value)||null)}>
+    <label>关联创意<select value={idea??''} onChange={e=>{associate(Number(e.target.value)||null);setShare(false)}}>
      <option value="">不关联创意</option>
-     {ideas.map(i=><option key={i.id} value={i.id}>{i.title}{i.archived?'（已归档）':''}</option>)}
+     {ideas.filter(i=>i.access!=='viewer').map(i=><option key={i.id} value={i.id}>{i.title}{i.archived?'（已归档）':''}</option>)}
     </select></label>}
   </div>
+  {!draft&&project&&<label>可见范围<select value={team?'team':'self'} disabled={project.access==='editor'} onChange={e=>setShare(e.target.value==='team')}>
+   <option value="self">仅自己</option><option value="team">项目成员可见</option>
+  </select></label>}
   {preview?<div className="journal-body journal-preview"><Markdown text={body}/></div>:
    <label>日志内容<textarea autoFocus required rows={9} maxLength={12000} value={body}
     onChange={e=>write(e.target.value)} onKeyDown={e=>{
      if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}
     }} placeholder="今天解决了什么问题？试过哪些方法？下次会怎么做？"/></label>}
-  <p className="il-hint">支持 Markdown。仅你的账号可见，不会发布到作品集。时间按本机时区显示。</p>
+  <p className="il-hint">支持 Markdown。{team?'当前与后续项目成员均可查看。':'仅自己可见。'}时间按本机时区显示。</p>
  </Sheet>
 }
 
@@ -91,7 +97,7 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
  return <li className="journal-card">
   <header>
    <time dateTime={e.at} title={stamp(e.at)}>{timeOf(e.at)}</time>
-   <span className="journal-author">{e.author}</span>
+   <span className="journal-author">{e.author} · {e.team?'项目共享':'仅自己'}</span>
    {e.version>1&&<small>已编辑</small>}
    <div className="journal-actions">
     {e.editable&&<button className="il-icon" aria-label="编辑日志" title="编辑日志" onClick={()=>edit({entry:e})}><Pencil size={15}/></button>}
@@ -174,7 +180,7 @@ export function Journal({ideas,scope,changed}:Context){
      placeholder={scope?'搜索当前创意的日志':'搜索日志或创意'} onChange={e=>search(e.target.value)}/>
     {!query&&!scope&&<kbd>/</kbd>}
    </label>
-   <button className="il-btn il-primary journal-new" onClick={()=>edit({})}><Plus size={17}/>写日志</button>
+   {scope?.access!=='viewer'&&<button className="il-btn il-primary journal-new" onClick={()=>edit({})}><Plus size={17}/>写日志</button>}
   </div>
   {error&&<p role="alert" className="il-error">{error} <button className="il-link" onClick={()=>void read(page?.entries.at(-1))}>重试</button></p>}
   {!!page?.drafts.length&&<div className="journal-inbox">
@@ -188,7 +194,7 @@ export function Journal({ideas,scope,changed}:Context){
    {term?<><Search size={28}/><h2>没有找到相关日志</h2><button className="il-link" onClick={()=>search('')}>清除搜索</button></>:
     <><BookOpenText size={32}/><h2>{scope?'为这个创意写下第一条日志':'写下第一条开发经验'}</h2>
      <p>记录一次排查、一个技术取舍，或一句下次想提醒自己的话。</p>
-     <button className="il-link" onClick={()=>edit({})}>开始记录 <ArrowUpRight size={15}/></button></>}
+     {scope?.access!=='viewer'&&<button className="il-link" onClick={()=>edit({})}>开始记录 <ArrowUpRight size={15}/></button>}</>}
   </div>}
   {page&&byDay(page.entries).map(([day,entries])=><section className="journal-day" key={day}>
    <Day day={day}/><ol>{entries.map(entry=><JournalCard key={entry.id} entry={entry} edit={edit} scoped={!!scope}/>)}</ol>

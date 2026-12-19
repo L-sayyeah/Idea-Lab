@@ -287,7 +287,7 @@ export function HistoryPanel({idea,close,linked}:Required<PickerProps>){
   {rev&&<fieldset disabled={busy}>
    <label><span><History size={16}/> 选择版本</span>
     <select value={pick} onChange={e=>select(Number(e.target.value))}>
-     {rows.map((r,i)=><option key={r.id} value={i}>V{rows.length-i}　{new Date(r.at).toLocaleString('zh-CN')} {i===0?'（当前）':''}{r.from?' · 恢复自 V'+(rows.length-rows.findIndex(v=>v.id===r.from)):''}</option>)}
+     {rows.map((r,i)=><option key={r.id} value={i}>V{rows.length-i}　{new Date(r.at).toLocaleString('zh-CN')} {r.author} {i===0?'（当前）':''}{r.from?' · 恢复自 V'+(rows.length-rows.findIndex(v=>v.id===r.from)):''}</option>)}
     </select>
    </label>
    {rev.repo&&rev.sha&&<div className="gh-line"><GitCommitHorizontal size={18}/>记录时最近同步的代码

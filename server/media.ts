@@ -2,10 +2,12 @@ import {writeFile,readFile,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {basename} from 'node:path'
 import sharp from 'sharp'
-import {clean,link,safeAsset,ensure,db,ownAsset,update} from './store.ts'
+import {clean,link,safeAsset,ensure,db,pool,ownAsset,update} from './store.ts'
 import type {ServerResponse} from 'node:http'
 const formats:Record<string,string>={jpeg:'image/jpeg',png:'image/png',webp:'image/webp'}
-export async function practice(row:any,form:FormData){
+export async function practice(row:any,form:FormData,author:number){
+ const shared=form.get('team')==='true'
+ ensure(author===row.accountId||shared,'共创实践需要选择项目可见。',403)
  const method=clean(form.get('method'),10000,true)
  const result=clean(form.get('result'),10000,true)
  const next=clean(form.get('next')),url=link(form.get('link'))
@@ -25,7 +27,9 @@ export async function practice(row:any,form:FormData){
    try{assets.push(await db.create({collection:'assets',data:{filename,ideaId:row.id,diskName,mimeType,filesize:f.size}}))}
    catch(e){await unlink('data/uploads/'+diskName).catch(()=>{});throw e}
   }
-  await db.create({collection:'experiments',data:{ideaId:row.id,method,result,next,link:url,assets:assets.map(safeAsset)}})
+  const experiment=await db.create({collection:'experiments',data:{ideaId:row.id,method,result,next,link:url,assets:assets.map(safeAsset)}})
+  try{await pool.query('INSERT INTO lab.team_practices(experiment,author,shared) VALUES($1,$2,$3)',[experiment.id,author,shared])}
+  catch(e){await db.delete({collection:'experiments',id:experiment.id});throw e}
   saved=true
   await update(row,{stage:row.stage==='pending'?'active':row.stage})
  }catch(e){

@@ -1,6 +1,8 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {ArrowUpRight,BookOpen,NotebookPen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
+import {Activity} from './Activity'
+import {Tasks} from './Tasks'
+import {ListChecks,ArrowUpRight,BookOpen,NotebookPen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
 import {api} from './client'
 import {Progress} from './GitHub'
 import {Automation} from './AutomationPanel'
@@ -38,25 +40,26 @@ function SyncBar({project,changed,archived}:{project:Project;changed:()=>void;ar
  </div>
 }
 
-function RepositoryDoc({project,excerpt,open}:{project:Project;excerpt?:boolean;open?:()=>void}){
- const {feed:f,idea}=project
- const [loaded,set]=useState<{repo:string;readme:Readme|null}>()
+function RepositoryDoc({project,idea,excerpt,open}:{project?:Project;idea:Idea;excerpt?:boolean;open?:()=>void}){
+ const [loaded,set]=useState<{repo:string|null;name:string;branch:string;readme:Readme|null}>()
  const [error,warn]=useState('')
- const meta=f.readme
  useEffect(()=>{
   let live=true
-  warn('')
-  if(meta?.sha)api<{repo:string;readme:Readme|null}>('/api/github/readme/'+idea)
+  warn('');set(undefined)
+  api<NonNullable<typeof loaded>>('/api/github/readme/'+idea.id)
    .then(r=>{if(live)set(r)}).catch(e=>{if(live)warn(err(e))})
   return ()=>{live=false}
- },[idea,f.id,meta?.sha,project.at])
- const readme=loaded?.repo===String(f.id)&&loaded.readme?.sha===meta?.sha?loaded.readme:null
- const repo={name:f.name,branch:f.branch,path:meta?.path||'README.md'}
- const url=fileURL(repo)
- if(!meta)return excerpt?null:<div className="doc-empty"><BookOpen size={24}/><h3>{meta===undefined?'等待首次同步':f.missing.some(x=>x.startsWith('README'))?'README 暂不可用':'仓库暂无 README'}</h3>
-  <p>默认分支添加项目说明后，这里会自动更新。也可以在「创意页」里独立撰写。</p></div>
+ },[idea.id,idea.access,project?.feed.id,project?.feed.readme?.sha,project?.at])
  if(error)return <p className="gh-alert" role="alert">{error}</p>
- if(!readme)return <p className="doc-hint">正在读取项目说明…</p>
+ if(!loaded)return <p className="doc-hint">正在读取项目说明…</p>
+ const readme=loaded.readme
+ if(!readme)return excerpt?null:<div className="repo-doc">
+   <div className="doc-tools"><strong><BookOpen size={16}/>项目说明</strong><small>{loaded.repo?'仓库暂无可用 README':'未关联仓库'} · 来自{idea.notebook?.trim()?'创意页':'创意简介'}</small></div>
+   {idea.notebook?.trim()?<Markdown text={idea.notebook}/>:<p className="doc-hint">{idea.description||'暂无项目说明。'}</p>}
+  </div>
+ const meta=readme
+ const repo={name:loaded.name,branch:loaded.branch,path:meta.path||'README.md'}
+ const url=fileURL(repo)
  return <div className={'repo-doc'+(excerpt?' excerpt':'')}>
   <div className="doc-tools"><strong><BookOpen size={16}/>{excerpt?'项目说明':meta.path}</strong>
    {excerpt?<button className="il-link" onClick={open}>阅读全文 <ArrowUpRight size={14}/></button>:
@@ -80,9 +83,10 @@ function Related({idea,ideas}:{idea:Idea;ideas:Idea[]}){
  return list.length?<aside className="related-list"><b>相关经验</b>{list.map(({i,hits})=><a key={i.id} href={'#idea/'+i.id}>{i.title} · {hits.slice(0,2).join(' / ')}</a>)}</aside>:null
 }
 
-export function ProjectPages({ideas,idea,project,write,changed}:{ideas:Idea[];idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
- const [chosen,select]=useState<'note'|'readme'|'development'|'journal'>('note')
- const tab=project||chosen==='journal'?chosen:'note'
+export function ProjectPages({ideas,idea,project,write,changed,refresh}:{refresh:()=>void;ideas:Idea[];idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
+ const [chosen,select]=useState<'note'|'readme'|'development'|'journal'|'tasks'>(location.hash.endsWith('/mine')?'tasks':'note')
+ const [focus,focusOn]=useState<number>()
+ const tab=chosen
  const f=project?.feed
  const summary=project?codeSummary(project.feed,project.marks):null
  const latest=[...(f?.branches?.items||[])].sort((a,b)=>(b.head?.at||'').localeCompare(a.head?.at||''))[0]
@@ -93,17 +97,21 @@ export function ProjectPages({ideas,idea,project,write,changed}:{ideas:Idea[];id
   {project&&<SyncBar project={project} changed={changed} archived={idea.archived}/>}
   <nav aria-label="创意内容" className="page-choices">
    <button aria-pressed={tab==='note'} onClick={()=>select('note')}><PenLine size={16}/>创意页</button>
-   {project&&<>
+   <button aria-pressed={tab==='tasks'} onClick={()=>{focusOn(undefined);select('tasks')}}><ListChecks size={16}/>共创清单{idea.tasks?.total?' · '+idea.tasks.total:''}</button>
     <button aria-pressed={tab==='readme'} onClick={()=>select('readme')}><BookOpen size={16}/>项目 README</button>
     <button aria-pressed={tab==='development'} onClick={()=>select('development')}><GitBranch size={16}/>开发进展</button>
-   </>}
    <button aria-pressed={tab==='journal'} onClick={()=>select('journal')}><NotebookPen size={16}/>开发日志{project?.drafts?' · '+project.drafts:''}</button>
   </nav>
+  {tab==='tasks'&&<Tasks focus={focus} idea={idea} refresh={refresh} mine={location.hash.endsWith('/mine')}/>}
+  {tab==='note'&&!!idea.tasks?.total&&<button type="button" className="work-brief" onClick={()=>select('tasks')}>
+   <ListChecks size={17}/>已验收 {idea.tasks.done} / {idea.tasks.total}
+   <progress value={idea.tasks.done} max={idea.tasks.total}/><span>{idea.tasks.mine?'我的待办 '+idea.tasks.mine:'查看清单'}</span><ArrowUpRight size={15}/>
+  </button>}
   {tab==='journal'&&<Journal ideas={[idea]} scope={idea} changed={changed}/>}
   {tab==='note'&&<div className="idea-body">
    <div className="note-block">
     <div className="doc-tools"><strong>{hasText?'创意正文':'创意手记'}</strong>
-     {!idea.archived&&<button className="il-link" onClick={write}><PenLine size={14}/>{hasText?'编辑创意页':'撰写创意页'}</button>}
+     {idea.access!=='viewer'&&!idea.archived&&<button className="il-link" onClick={write}><PenLine size={14}/>{hasText?'编辑创意页':'撰写创意页'}</button>}
     </div>
     {hasText?<Markdown text={idea.notebook}/>:<div className="note-placeholder">
      <p>{idea.archived?'尚未撰写创意页。':'记录项目初衷、设计思路和下一步计划。支持 Markdown，保存后可回看历史。'}</p>
@@ -116,12 +124,13 @@ export function ProjectPages({ideas,idea,project,write,changed}:{ideas:Idea[];id
      <span>{tip?.title||readableTitle(f?.commits[0]?.title||'暂无提交')}</span>
      {(projectLabel(project)||summary?.label)&&<small>{projectLabel(project)||summary?.label}</small>}<ArrowUpRight size={15}/>
     </button>
-    {!hasText&&<RepositoryDoc project={project} excerpt open={()=>select('readme')}/>}
+    {!hasText&&<RepositoryDoc idea={idea} project={project} excerpt open={()=>select('readme')}/>}
    </>}
   </div>}
-  {tab==='readme'&&project&&<RepositoryDoc project={project}/>}
+  {tab==='readme'&&<RepositoryDoc idea={idea} project={project}/>}
+  {tab==='development'&&<Activity key={idea.access} idea={idea} project={project} task={id=>{focusOn(id);select('tasks')}}/>}
   {tab==='note'&&<Related idea={idea} ideas={ideas}/>}
-  {tab==='development'&&project&&<>
+  {tab==='development'&&idea.access==='owner'&&project&&<>
    <Automation key={project.feed.id} project={project} changed={changed} journal={()=>select('journal')} archived={idea.archived}/>
    <Progress project={project} changed={changed} archived={idea.archived}/>
   </>}

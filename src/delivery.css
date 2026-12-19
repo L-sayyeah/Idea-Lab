@@ -1,0 +1,18 @@
+.il-sheet .dl-box,.il-sheet .dl-note { padding: 15px 17px; border: 1px solid #dfe3e0; border-radius: 14px; background: #f8f9f7; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere }
+.dl-box summary { cursor: pointer; font-weight: 600; color: #254940 }
+.dl-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 11px; font-size: 14px; overflow-wrap: anywhere }
+.dl-box summary + .dl-stack { margin-top: 14px; border-top: 1px solid #dfe3e0; padding: 14px 0 5px }
+.dl-box p,.il-sheet .dl-note { white-space: pre-wrap; margin: 0 }
+.il-sheet .dl-note { color: #265045; background: #ebf5f0; border-color: #cce7db }
+.il-sheet .dl-check,.il-sheet .dl-drop,.dl-asset { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere }
+.il-sheet .dl-check { margin-top: 7px; cursor: pointer }
+.dl-check input { accent-color: #315749; flex: none }
+.il-sheet .dl-drop { border: 1px dashed #91aca0; background: #f2f7f4; border-radius: 12px; position: relative; padding: 19px 12px; justify-content: center; color: #265045 }
+.dl-drop input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer }
+.dl-drop:focus-within { outline: 2px solid #315749 }
+.dl-asset span { flex: 1; min-width: 0 }
+.dl-asset img { width: 95px; height: 74px; object-fit: contain; border-radius: 6px }
+.dl-stack a { color: #215f54; text-decoration: underline; text-underline-offset: 3px }
+.dl-stack small,.dl-box small { font-size: 13px; color: #626c68; line-height: 1.65 }
+.work-detail ol { font-size: 14px; margin: 0; padding-left: 22px; line-height: 1.75 }
+.work-detail .work-command { justify-self: start; width: fit-content }

@@ -16,6 +16,8 @@ import Models from './ModelPanel'
 import {coverPath} from './art'
 import './studio.css'
 import {GitHubPanel,HistoryPanel} from './GitHub'
+import {Team,Join} from './Team'
+import {UsersRound} from 'lucide-react'
 import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
@@ -24,13 +26,13 @@ import {projectLabel} from './automation'
 import {codeSummary,readableTitle} from './codeVersions'
 
 type Props = {version: string; user: User; publicUrl: string; onSettings: () => void; onLogout: () => void}
-type Filter = Idea['stage'] | 'all' | 'archive'
+type Filter = Idea['stage'] | 'all' | 'archive' | 'mine' | 'joined' | 'tasks'
 type Editor = 'edit' | 'practice' | 'publish' | 'ai' | 'notebook' | 'delete'
 type Popup = {kind: Editor; idea: Idea}
 
 const stages = {pending: '待验证', active: '实践中', verified: '已验证'}
 const filters: [Filter, string][] = [
-  ['all','全部'], ['pending','待验证'], ['active','实践中'], ['verified','已验证'], ['archive','归档']
+  ['all','全部'], ['pending','待验证'], ['active','实践中'], ['verified','已验证'], ['mine','我创建的'], ['joined','参与共创'], ['tasks','我的任务'], ['archive','归档']
 ]
 
 function labelTime(value: string, now: number) {
@@ -120,19 +122,22 @@ function Attachment({file}: {file: Asset}) {
   </a>
 }
 
-function Details({ideas,idea,publicUrl,edit,update,busy,open,project,changed,saved,models}: {
+function Details({ideas,idea,team,refresh,publicUrl,edit,update,busy,open,project,changed,saved,models}: {
+  refresh:()=>void;team:()=>void
   saved:(item:Idea,message:string)=>void;models:()=>void
   open:(mode:'link'|'versions')=>void;project?:Project;changed:()=>void
   ideas:Idea[];idea: Idea; publicUrl:string; edit:(kind: Editor) => void;
   update:(changes: Partial<Idea>,message: string) => void; busy:boolean
 }) {
+  const owner=idea.access==='owner'
   const posted = idea.showcase?.live
   const canPrepare = idea.stage === 'verified' || !!idea.showcase
   return <main className="il-wrap il-detail">
     <div className="il-toolbar">
       <a href="#library" className="il-link" aria-label="返回创意库"><ArrowLeft size={17}/><span>创意库</span></a>
       <div className="il-actions">
-        <button className="il-link" aria-label="版本历史" onClick={()=>open('versions')}><History size={16}/>历史</button>
+        <button className="il-link" onClick={team}><UsersRound size={16}/>{owner?'邀请共创':'项目成员'} · {(idea.members||0)+1}</button>
+        {owner&&<><button className="il-link" aria-label="版本历史" onClick={()=>open('versions')}><History size={16}/>历史</button>
         {!idea.archived && <button className="il-link" disabled={busy} onClick={() => edit('edit')}><Pencil size={15}/>编辑</button>}
         <button className="il-link" disabled={busy}
           onClick={() => update({archived: !idea.archived},idea.archived ? '已恢复创意' : '已归档，可随时恢复')}>
@@ -140,7 +145,7 @@ function Details({ideas,idea,publicUrl,edit,update,busy,open,project,changed,sav
         </button>
         <button className="il-link il-danger" disabled={busy} onClick={() => edit('delete')}>
           <Trash2 size={15}/>删除
-        </button>
+        </button></>}
       </div>
     </div>
     <section className="il-overview">
@@ -160,33 +165,33 @@ function Details({ideas,idea,publicUrl,edit,update,busy,open,project,changed,sav
       <img className="il-detailart" src={coverPath(idea.art,idea.id)} alt=""/>
     </section>
     <div className="il-operations">
-      {!idea.archived && <>
+      {idea.access!=='viewer'&&!idea.archived && <>
         <button className="il-btn il-primary" disabled={busy} onClick={() => edit('practice')}><Plus size={17}/>记录实践</button>
         {project?.agent?.draft&&<button className="il-link practice-jump"
           onClick={()=>document.getElementById('practice')?.scrollIntoView({block:'start'})}>
           <Sparkles size={15}/>实践草稿待确认<ChevronDown size={14}/>
         </button>}
-        {idea.stage !== 'verified' && <button className="il-btn" disabled={busy}
+        {owner&&idea.stage !== 'verified' && <button className="il-btn" disabled={busy}
           onClick={() => update({stage:'verified'},'已验证，可以整理为作品')}>
           <CircleCheck size={16}/>标记已验证
         </button>}
       </>}
-      {canPrepare && (!idea.archived || posted) &&
+      {owner&&canPrepare && (!idea.archived || posted) &&
         <button className="il-btn" disabled={busy} onClick={() => edit('publish')}>
           <ExternalLink size={16}/>{posted ? '管理作品' : idea.showcase ? '继续编辑作品' : '整理为作品'}
         </button>}
-      {!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
-      {!idea.archived && <button className="il-link il-ai" disabled={busy} onClick={() => edit('ai')}><Sparkles size={16}/>帮我整理</button>}
+      {owner&&!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
+      {owner&&!idea.archived && <button className="il-link il-ai" disabled={busy} onClick={() => edit('ai')}><Sparkles size={16}/>帮我整理</button>}
     </div>
-    <ProjectPages ideas={ideas} key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
+    <ProjectPages refresh={refresh} ideas={ideas} key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
     <section className="il-history" id="practice">
       <h2>实践记录 <span>{String(idea.experiments.length).padStart(2,'0')}</span></h2>
       {project&&!idea.archived&&<PracticeAssistant key={idea.id+'-'+project.feed.id} project={project}
        changed={changed} saved={saved} models={models}/>}
       {!idea.experiments.length && (!project||idea.archived) && <p className="il-muted">还没有实践记录。{!idea.archived && '尝试过的做法和遇到的问题都可以记在这里。'}</p>}
       <ol>
-        {idea.experiments.map(log => <li key={log.id}>
-          <time dateTime={log.createdAt}>{dateText(log.createdAt)}</time>
+        {idea.experiments.map(log => <li key={log.id} id={'experiment-'+log.id}>
+          <time dateTime={log.createdAt}>{dateText(log.createdAt)} {log.author} {log.team?' · 项目共享':''}</time>
           {log.origin&&<span className="practice-origin">{log.origin.automatic?'自动记录':'助手整理 · 已确认'}</span>}
           <h3>{log.method}</h3>
           <p className="il-copy">{log.result}</p>
@@ -204,12 +209,20 @@ function Details({ideas,idea,publicUrl,edit,update,busy,open,project,changed,sav
 }
 
 function currentId() {
-  const route = window.location.hash.match(/^#idea\/(\d+)$/)
+  const route = window.location.hash.match(/^#idea\/(\d+)(?:\/mine)?$/)
   return route ? Number(route[1]) : null
 }
 
 export default function Workspace(props: Props) {
   const [models,configure]=useState(false),[modelRevision,bump]=useState(0)
+  const [panel,present]=useState<'team'|'join'|null>(()=>location.hash.startsWith('#join/')?'join':null)
+  const [invitations,count]=useState(0)
+  function closePanel(){
+    sessionStorage.removeItem('team-invite')
+    if(location.hash.startsWith('#join/'))history.replaceState(null,'','/#library')
+    present(null)
+    void api<{pending:unknown[]}>('/api/team').then(x=>count(x.pending.length)).catch(()=>{})
+  }
   const [grid,layout]=useState(true)
   const quick=useRef<HTMLDialogElement>(null)
   function quickAdd(){
@@ -254,6 +267,7 @@ export default function Workspace(props: Props) {
 
   function clear() { setFilter('all'); setQuery('') }
   function load() {
+    void api<{pending:unknown[]}>('/api/team').then(x=>count(x.pending.length)).catch(()=>{})
     const version = ++request.current
     setError('')
     api<Idea[]>('/api/ideas').then(list => {
@@ -285,6 +299,7 @@ export default function Workspace(props: Props) {
       open(old?'link':'import')
     }
     function route() {
+      if(location.hash.startsWith('#join/'))present('join')
       setId(currentId())
       setJournal(location.hash==='#journal')
       if(location.hash==='#models')configure(true)
@@ -304,7 +319,7 @@ export default function Workspace(props: Props) {
     setNow(Date.now())
     const visible = () => {if(!document.hidden)refreshProjects()}
     document.addEventListener('visibilitychange',visible)
-    const timer = window.setInterval(() => {setNow(Date.now());visible()},30000)
+    const timer = window.setInterval(() => {setNow(Date.now());visible();if(!document.hidden)load()},30000)
     return () => {
       request.current++
       window.removeEventListener('hashchange',route)
@@ -372,7 +387,7 @@ export default function Workspace(props: Props) {
   const selected = ideas?.find(x => x.id === id)
   const term = query.trim().toLowerCase()
   const list = (ideas || []).filter(x =>
-    (filter === 'archive' ? x.archived : !x.archived && (filter === 'all' || x.stage === filter)) &&
+    (filter === 'archive' ? x.archived : !x.archived && (filter === 'all' || x.stage === filter || (filter==='tasks'&&!!x.tasks?.mine)||(filter==='mine'&&x.access==='owner')||(filter==='joined'&&x.access!=='owner'))) &&
     (!term || [x.title,x.description,x.notebook,...x.tags,...x.experiments.flatMap(e => [e.method,e.result,e.next])]
       .join(' ').toLowerCase().includes(term))
   )
@@ -388,14 +403,14 @@ export default function Workspace(props: Props) {
     {ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
       journal ? <main className="il-wrap journal-page"><Journal ideas={ideas} changed={refreshProjects}/></main> :
       id !== null ? (selected ?
-        <Details ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
+        <Details refresh={load} team={()=>present("team")} ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
           models={()=>configure(true)} saved={received}
           edit={kind => setPopup({kind,idea:selected})}
           update={(data,message) => void save('/api/ideas/'+id,data,message)}/> :
         <div className="il-empty"><p>未找到这条创意</p><a className="il-link" href="#library">返回创意库</a></div>) :
       <main className="studio-library">
         <section className="il-wrap studio-head">
-          <div className="studio-heading"><h1>创意库</h1><small>{String(list.length).padStart(2,'0')}</small></div>
+          <div className="studio-heading"><h1>创意库</h1><small>{String(list.length).padStart(2,'0')}</small><button className="il-link team-join" onClick={()=>present('join')}><UsersRound size={16}/>加入共创{invitations?' · '+invitations:''}</button></div>
           <label className="il-search">
             <Search size={17}/>
             <input type="search" placeholder="搜索创意、标签、实践" aria-label="搜索创意、标签、实践" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -437,10 +452,12 @@ export default function Workspace(props: Props) {
               const feed=project?.feed
               const badge=project?projectLabel(project)||codeSummary(project.feed,project.marks).label:''
               return <li key={idea.id}>
-                <a className="il-line" href={'#idea/'+idea.id}>
+                <a className="il-line" href={'#idea/'+idea.id+(filter==='tasks'?'/mine':'')}>
                   <img alt="" src={coverPath(idea.art,idea.id)} loading="lazy"/>
                   <span className="il-desc">
                     <strong>{idea.title}</strong>
+                    {!!idea.tasks?.total&&<small className="work-count">已验收 {idea.tasks.done}/{idea.tasks.total}{idea.tasks.mine?'　我的待办 '+idea.tasks.mine:''}</small>}
+                    {!!idea.members&&<small className="team-mark"><UsersRound size={13}/>{idea.access==='owner'?'我创建的':idea.access==='viewer'?'观察者':'共创者'} · {idea.members+1} 人</small>}
                     {feed&&<small className="gh-mini"><Github size={13}/> {!idea.archived&&project?.agent?.draft&&<b className="practice-flag">实践待确认</b>} {badge||'项目主线'} · {!!project?.drafts&&'日志待确认 · '} {feed.milestone?.total?feed.milestone.done+'/'+feed.milestone.total+' 已关闭':readableTitle(feed.commits[0]?.title||'暂无提交')}</small>}
                     {(!feed||!grid)&&(latest ? <span>{latest}</span> : !!idea.tags.length && <span>#{idea.tags.join('　#')}</span>)}
                   </span>
@@ -453,11 +470,13 @@ export default function Workspace(props: Props) {
           </ul> : <div className="il-empty" role="status">
             {empty ? <><Orbit size={32}/><h2>从第一个想法开始</h2>
               <p>点击「新建创意」，用一句话记下想法。</p></> :
-              <><FlaskConical size={27}/><p>{term ? '没有匹配的创意' : '这里暂时没有创意'}</p>
+              <><FlaskConical size={27}/><p>{term ? '没有匹配的创意' : filter==='tasks'?'没有分配给你的未完成任务':'这里暂时没有创意'}</p>
                 <button className="il-link" onClick={clear}>查看全部</button></>}
           </div>}
         </section>
       </main>}
+    {panel==='join'&&<Join close={closePanel} load={load}/>}
+    {panel==='team'&&selected&&<Team key={selected.id} idea={selected} close={closePanel} load={load}/>}
     {flash && <div role="status" className="il-toast"><CircleCheck size={18}/>{flash}</div>}
     {(mode==='import'||mode==='link')&&ideas&&<GitHubPanel account={props.user.id} idea={mode==='link'?ideas.find(i=>i.id===(resume||id)):undefined}
       close={closeIntegration} linked={item=>{closeIntegration();refreshProjects();if(item){received(item,'已关联 GitHub');location.hash='idea/'+item.id}}}/>}

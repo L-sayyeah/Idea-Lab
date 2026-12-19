@@ -50,6 +50,7 @@ export async function initHistory(){
   content jsonb NOT NULL, at timestamptz NOT NULL DEFAULT clock_timestamp(),
   repo text, sha text, restored_from int
  );
+ ALTER TABLE lab.revisions ADD COLUMN IF NOT EXISTS author int REFERENCES public.users;
  CREATE INDEX IF NOT EXISTS rev_by_idea ON lab.revisions(idea,id DESC);
  CREATE OR REPLACE FUNCTION lab.core(i public.ideas) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
    SELECT jsonb_build_object('title',i.title,'description',i.description,'notebook',COALESCE(i.notebook,''),'stage',i.stage,'art',i.art,'tags',COALESCE(i.tags,'[]'::jsonb))
@@ -60,8 +61,8 @@ export async function initHistory(){
   source_id:=NULLIF(current_setting('idealab.restore_id',true),'')::int;
   IF TG_OP='UPDATE' AND lab.core(OLD)=lab.core(NEW) AND source_id IS NULL THEN RETURN NEW; END IF;
   SELECT feed INTO linked FROM lab.project WHERE idea=NEW.id;
-  INSERT INTO lab.revisions(idea,content,repo,sha,restored_from)
-   VALUES(NEW.id,lab.core(NEW),linked->>'name',linked#>>'{commits,0,sha}',source_id);
+  INSERT INTO lab.revisions(idea,content,repo,sha,restored_from,author)
+   VALUES(NEW.id,lab.core(NEW),linked->>'name',linked#>>'{commits,0,sha}',source_id,coalesce(nullif(current_setting('idealab.author',true),'')::int,NEW.account_id));
   RETURN NEW;
  END $$;
  CREATE OR REPLACE TRIGGER lab_record AFTER INSERT OR UPDATE OF title,description,notebook,stage,art,tags
@@ -71,7 +72,7 @@ export async function initHistory(){
  COMMIT;`)
 }
 export async function versions(account:number,id:number):Promise<Revision[]>{
- return (await pool.query(`SELECT id,'{"notebook":""}'::jsonb || content AS content,at,repo,sha,restored_from AS "from" FROM lab.revisions WHERE idea=$1 AND EXISTS(SELECT 1 FROM public.ideas WHERE id=$1 AND account_id=$2) ORDER BY id DESC`,[id,account])).rows
+ return (await pool.query(`SELECT id,(SELECT name FROM public.users WHERE id=lab.revisions.author) AS author,'{"notebook":""}'::jsonb || content AS content,at,repo,sha,restored_from AS "from" FROM lab.revisions WHERE idea=$1 AND EXISTS(SELECT 1 FROM public.ideas WHERE id=$1 AND account_id=$2) ORDER BY id DESC`,[id,account])).rows
 }
 export async function restore(account:number,id:number,version:number,expected:number){
  ensure(Number.isSafeInteger(version)&&Number.isSafeInteger(expected),'请重新选择版本。')

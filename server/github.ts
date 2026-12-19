@@ -16,7 +16,7 @@ function app(a:Account){
  ensure(a.app&&a.pem,'需要重新注册 GitHub App。')
  return new App({appId:a.app,privateKey:a.pem,Octokit:Octokit.defaults(settings)})
 }
-async function client(a:Account|null):Promise<Client>{
+export async function client(a:Account|null):Promise<Client>{
  if(a?.kind==='app'){
   ensure(a.installation,'请先在 GitHub 安装应用，再检查授权。')
   return app(a).getInstallationOctokit(a.installation)
@@ -78,9 +78,11 @@ async function repositoryList(a:Account,page:number){
  return (await oct.request('GET /user/repos',{...params,sort:'updated'})).data.map(repoInfo)
 }
 type Review={ref:string;sha:string;title:string;number:number;state:'open'|'merged'|'closed'}
-type Cached=Project&{etags:Record<string,string>;feed:Feed&{reviews?:Review[]}}
-function change(c:any):Change{
- return {sha:c.sha,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
+type Cached=Project&{etags:Record<string,string>;feed:Feed&{reviews?:Review[];activity?:Page<Change>}}
+export function change(c:any):Change{
+ const raw=String(c.commit.author?.name||'').trim()
+ const author=c.author?.login?'@'+c.author.login:raw&&!raw.includes('@')?raw.slice(0,100):'作者未标注'
+ return {sha:c.sha,author,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
 }
 async function readProject(a:Account|null,name:string,prior?:Cached){
  const oct=await client(a)
@@ -109,7 +111,9 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
  }
  const row=await get('metadata','',{},repoInfo,prior?.feed as Repository)
  if(prior)ensure(row.id===prior.feed.id,'原仓库已移动或替换，请核对后重新关联。',409)
- const commits=await get<Change[]>('commits:'+row.branch,'/commits',{sha:row.branch,per_page:8},rows=>rows.map(change),prior?.feed.commits||[])
+ const activity=await get<Page<Change>>('activity-v1:'+row.branch,'/commits',{sha:row.branch,per_page:30},
+  (rows,more)=>({items:rows.map(change),more}),prior?.feed.activity||{items:[],more:false})
+ const commits=activity.items.slice(0,8)
  const previousHead=prior?.feed.commits[0]?.sha
  let window:Change[]|undefined
  if(previousHead&&row.branch===prior?.feed.branch&&commits.length===8&&!commits.some(x=>x.sha===previousHead)){
@@ -157,14 +161,14 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
   b.head=heads.get(b.sha)
  }
  code.iterations={items:ordered.filter(b=>b.major>0),more:branches.more}
- // README is private to this account. Never copy it to team text or the public snapshot.
+ // Only the project README body is shared with members. Keep it out of the public snapshot.
  const readme=await get<Readme|null>('README · '+row.branch,'/readme',{ref:row.branch},r=>{
   if(!r?.path||!r?.sha)return null
   const source=r.encoding==='base64'?Buffer.from(r.content||'','base64').toString('utf8'):''
   return {path:r.path,sha:r.sha,body:source.slice(0,100000).replaceAll('\0',''),cut:source.length>100000||r.encoding!=='base64'}
  },prior?.feed.branch===row.branch?prior.feed.readme||null:null,true)
  const release=remoteVersions(code).find(v=>v.release&&!v.preview)?.tag||null
- const feed:Feed&{reviews:Review[]}={...row,...(window?{window}:{}),commits,milestone,release,pull,missing,code,reviews,branches,readme,intervalMinutes:a?.kind==='app'||a?.kind==='token'?5:15}
+ const feed:Feed&{reviews:Review[];activity:Page<Change>}={...row,activity,...(window?{window}:{}),commits,milestone,release,pull,missing,code,reviews,branches,readme,intervalMinutes:a?.kind==='app'||a?.kind==='token'?5:15}
  return {feed,etags}
 }
 async function put(id:number,read:Awaited<ReturnType<typeof readProject>>,imported:boolean){
@@ -237,10 +241,10 @@ export async function githubRead(account:number,path:string){
  if(path==='/api/github/status')return describe(await getAccount(account))
  const document=path.match(/^\/api\/github\/readme\/(\d+)$/)
  if(document){
-  const {repo,readme,index}=await currentDoc(account,Number(document[1]))
-  return {repo,readme:readme?{...readme,images:index?.images}:null}
+  const {repo,name,branch,readme,index}=await currentDoc(account,Number(document[1]))
+  return {repo,name,branch,readme:readme?{...readme,images:index?.images}:null}
  }
- if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews' - 'window') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
+ if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews' - 'window' - 'activity') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
   mgt.state AS automation,(SELECT count(*)::int FROM lab.daily_drafts d WHERE d.idea=i.id AND d.repo_id=mgt.repo_id) AS drafts,
   a.state - 'account' - 'queue' - 'privateRepo' AS agent,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('major',m.major,'title',m.title,'sha',m.sha,'at',m.at) ORDER BY m.major DESC)

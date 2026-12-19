@@ -1,0 +1,26 @@
+.il-activity{padding:20px clamp(14px,3vw,26px) 6px;background:white;border:1px solid var(--rule);border-radius:15px;margin-bottom:22px}
+.il-activity header,.il-activity footer,.event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.il-activity header{margin-bottom:14px;font-size:14px;color:var(--low)}
+.il-activity header strong{font-size:19px;letter-spacing:-.4px;margin-right:auto;color:var(--ink)}
+.il-activity progress{width:80px;height:6px;accent-color:#267058}
+.il-activity .work-filters{margin-bottom:12px;padding-bottom:10px}
+.il-activity small,.il-activity time,.il-activity code{color:var(--low);font-size:12px;font-variant-numeric:tabular-nums}
+.il-activity h4{font-weight:600;font-size:13px;margin:24px 0 14px}
+.il-activity article{display:grid;grid-template-columns:39px 28px minmax(0,1fr);gap:12px;padding-bottom:22px;position:relative;--tone:#915126;--tint:#fff1e6}
+.il-activity article:before{content:'';position:absolute;left:64px;top:28px;bottom:0;width:1px;background:var(--rule)}
+.il-activity .event-approved{--tone:#19644d;--tint:#e4f5ed}
+.il-activity .event-commit{--tone:#495596;--tint:#eef0ff}
+.il-activity .event-submitted{--tone:#49657c;--tint:#eaf2f7}
+.il-activity article i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--tone);background:var(--tint)}
+.il-activity time{line-height:28px}
+.il-activity article>div{overflow-wrap:anywhere}
+.event-meta{min-height:28px;gap:7px;font-size:13px}
+.event-meta span{color:var(--tone)}
+.il .il-activity article :is(a,button){display:inline-block;text-align:left;font-weight:600;font-size:15px;line-height:1.6;white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:3px 0}
+.il-activity article :is(a,button):hover{color:var(--accent)}
+.il-activity article svg{display:inline;vertical-align:middle}
+.il-activity article p{color:#595b56;font-size:14px;line-height:1.65;margin:2px 0 4px;white-space:pre-wrap}
+.il-activity article small{display:inline-block}
+.il-activity article>div>small{display:block}
+.il-activity footer{justify-content:center;margin-bottom:12px}
+@media(max-width:550px){.il-activity progress{display:none}.il-activity article{gap:7px}.il-activity article:before{left:59px}.il-activity header{gap:6px;font-size:12px}.il-activity header strong{font-size:16px}.event-meta{gap:5px}}

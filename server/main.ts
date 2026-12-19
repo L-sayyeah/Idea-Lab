@@ -10,6 +10,14 @@ import {modelRequest,preferences} from './ai.ts'
 import {initAutomation,manage,timeline} from './automation.ts'
 import {startCodeReview} from './codeReview.ts'
 import {handleDraft} from './journal.ts'
+import {initDeliveries} from './deliverySchema.ts'
+import {deliver,historyOf,review,downloadDelivery} from './deliveries.ts'
+import {activity} from './activity.ts'
+import {initTasks,taskList,changeTask,memberProgress} from './tasks.ts'
+import {initTeams} from './teamSchema.ts'
+import {team,teamView} from './team.ts'
+import {startMemberSync} from './teamGithub.ts'
+import {projectAccess} from './store.ts'
 import {initGitHub} from './githubAccounts.ts'
 import {isolateAccounts} from './isolation.ts'
 import {readJson,validateBody} from './inputs.ts'
@@ -70,10 +78,10 @@ async function authenticate(data:any){
  }catch{throw new Problem('邮箱或密码不正确，连续尝试过多时请稍后再登录。',401)}
 }
 async function parse(req:IncomingMessage,path:string){
- const multipart=path.endsWith('/experiments')
+ const multipart=path.endsWith('/experiments')||path.endsWith('/deliveries')
  const type=req.headers['content-type']||''
  ensure(multipart?type.startsWith('multipart/form-data;'):type.split(';',1)[0].trim()==='application/json','请求格式有误。',415)
- const max=multipart?301*1024*1024:512*1024
+ const max=path.endsWith('/deliveries')?101*1024*1024:multipart?301*1024*1024:512*1024
  const chunks:Buffer[]=[]
  let size=0
  for await(const chunk of req){size+=chunk.length;ensure(size<=max,'请求过大。',413);chunks.push(chunk)}
@@ -120,6 +128,9 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   for(const [k,s] of sessions)if(k!==key&&s.user.id===user.id)sessions.delete(k)
   return {ok:true}
  }
+ const taskPath=path.match(/^\/api\/ideas\/(\d+)\/tasks$/)
+ if(taskPath)return changeTask(user.id,Number(taskPath[1]),data)
+ if(path==='/api/team')return team(user.id,data)
  if(path==='/api/drafts')return handleDraft(user.id,data)
  const logPath=path.match(/^\/api\/journal(?:\/(\d+)(\/delete)?)?$/)
  if(logPath)return writeJournal(user,logPath[1]?Number(logPath[1]):null,!!logPath[2],data)
@@ -152,7 +163,9 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
  if(match[2]==='delete'){
   return deleteIdea(user.id,Number(match[1]),data)
  }
- const row=await ownIdea(user.id,Number(match[1]))
+ const id=Number(match[1])
+ const actor=match[2]==='experiments'||(!match[2]&&'notebook' in data)?await projectAccess(user.id,id,true):null
+ const row=await ownIdea(actor?.owner??user.id,id)
  if(match[2]==='automation'){
   await manage(row.id,{user:user.id,data})
   return {ok:true}
@@ -164,9 +177,9 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
  if(match[2]==='restore'){
   return restore(user.id,row.id,data.version,data.expected)
  }
- if(match[2]==='experiments')await practice(row,data)
+ if(match[2]==='experiments')await practice(row,data,user.id)
  else if(match[2]==='showcase')await showcase(row,data,owner)
- else await edit(row,data)
+ else await edit(row,data,user.id)
  return (await ideas(user.id,row.id))[0]
 }
 const getMime:Record<string,string>={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.ico':'image/x-icon'}
@@ -211,6 +224,15 @@ async function serve(req:IncomingMessage,res:ServerResponse){
   if(!initial)ensure(sessions.get(key)===s&&s&&s.expires>Date.now(),'请先登录。',401)
   return data
  }
+ const deliveries=path.match(/^\/api\/ideas\/(\d+)\/tasks\/(\d+)\/(deliveries|verdict)$/)
+ if(deliveries){
+  ensure(user,'请先登录。',401)
+  const idea=Number(deliveries[1]),task=Number(deliveries[2])
+  if(isGet&&deliveries[3]==='deliveries')return json(res,await historyOf(user.id,idea,task))
+  ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
+  const data=await body()
+  return json(res,deliveries[3]==='deliveries'?await deliver(user.id,idea,task,data):await review(user.id,idea,task,data))
+ }
  if(path==='/api/ai'||path.startsWith('/api/models')){
   ensure(user,'请先登录。',401)
   if(isGet&&path==='/api/models')return json(res,await preferences(user.id))
@@ -243,6 +265,13 @@ async function serve(req:IncomingMessage,res:ServerResponse){
   return json(res,(await list('users')).map(safeUser))
  }
  if(path==='/api/journal')return json(res,await journal(user,new URL(req.url!,'http://localhost').searchParams))
+ if(path==='/api/team')return json(res,await teamView(user.id,new URL(req.url!,'http://localhost').searchParams))
+ const work=path.match(/^\/api\/ideas\/(\d+)\/(tasks|member-progress|activity)$/)
+ if(work){
+  const page=Number(new URL(req.url!,'http://localhost').searchParams.get('page')??1)
+  const read=work[2]==='tasks'?taskList:work[2]==='activity'?activity:memberProgress
+  return json(res,await read(user.id,Number(work[1]),page))
+ }
  if(path==='/api/ideas')return json(res,await ideas(user.id))
  const versionsPath=path.match(/^\/api\/ideas\/(\d+)\/timeline$/)
  if(versionsPath){
@@ -254,6 +283,8 @@ async function serve(req:IncomingMessage,res:ServerResponse){
   const id=Number(history[1]);await ownIdea(user.id,id)
   return json(res,await versions(user.id,id))
  }
+ const evidence=path.match(/^\/api\/delivery-files\/(\d+)$/)
+ if(evidence)return downloadDelivery(user.id,Number(evidence[1]),res)
  const asset=path.match(/^\/api\/assets\/(\d+)$/)
  if(asset)return download(user.id,Number(asset[1]),res)
  throw new Problem('没有这个接口。',404)
@@ -264,8 +295,14 @@ await initHistory()
 await initJournal()
 await isolateAccounts()
 await initGitHub()
+await initTeams()
+await initTasks()
+await initDeliveries()
+startMemberSync()
 await initAutomation()
 await cleanupDeletedFiles()
+// Task reassignment, member revocation and cascades can all queue delivery files.
+setInterval(()=>void cleanupDeletedFiles(),60000).unref()
 startPracticeAgent()
 startCodeReview()
 schedule()

@@ -224,10 +224,11 @@ export function IdeaEditor({idea,close,saved}:Props) {
   </Sheet>
 }
 
-export function PracticeEditor({idea,close,saved}:Props) {
+export function PracticeEditor({idea,close,saved,initial}:Props&{initial?:{method:string;result:string}}) {
   const task = useTask()
-  const [method,setMethod] = useState('')
-  const [result,setResult] = useState('')
+  const [shared,setShared]=useState(idea.access==='editor')
+  const [method,setMethod] = useState(initial?.method||'')
+  const [result,setResult] = useState(initial?.result||'')
   const [next,setNext] = useState('')
   const [link,setLink] = useState('')
   const [files,setFiles] = useState<File[]>([])
@@ -244,6 +245,7 @@ export function PracticeEditor({idea,close,saved}:Props) {
     void task.run(async () => {
       if (!method.trim() || !result.trim()) throw new Error('请填写做法和结果。')
       const data = new FormData()
+      data.set('team',String(shared))
       data.set('method',method.trim())
       data.set('result',result.trim())
       data.set('next',next.trim())
@@ -256,6 +258,8 @@ export function PracticeEditor({idea,close,saved}:Props) {
   return <Sheet title="记录实践" {...task} close={close} submit={submit}
     footer={<button className="il-btn il-primary" type="submit"><Check size={17}/>保存实践</button>}>
     <p className="il-hint">{idea.title}</p>
+    <label>实践与附件可见范围<select value={shared?'team':'self'} disabled={idea.access==='editor'} onChange={e=>setShared(e.target.value==='team')}>
+     <option value="self">仅自己</option><option value="team">项目成员可见</option></select></label>
     <label>做了什么<textarea rows={2} required maxLength={10000} value={method} onChange={e => setMethod(e.target.value)}/></label>
     <label>结果如何<textarea rows={3} required maxLength={10000} placeholder="失败的原因也值得留下。" value={result} onChange={e => setResult(e.target.value)}/></label>
     <label>下一步（选填）<textarea rows={2} maxLength={10000} value={next} onChange={e => setNext(e.target.value)}/></label>

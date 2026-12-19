@@ -26,8 +26,10 @@ function Access({session,onLogin}:{session:Session,onLogin:(u:User)=>void}){
  useEffect(()=>{
   function route(){
    setRegister(!setup&&location.hash==='#register')
+   if(/^#join\/[a-f0-9-]{29}$/i.test(location.hash))sessionStorage.setItem('team-invite',location.hash.slice(6))
    setError('')
   }
+  route()
   window.addEventListener('hashchange',route)
   return ()=>window.removeEventListener('hashchange',route)
  },[setup])
@@ -43,7 +45,8 @@ function Access({session,onLogin}:{session:Session,onLogin:(u:User)=>void}){
     ...(setup||register?{name:f.get('name')}:{}),
     ...(setup?{samples:f.has('samples')}:{})
    })
-   if(register||location.hash==='#login'||location.hash==='#register')history.replaceState(null,'','/#library')
+   if(sessionStorage.getItem('team-invite'))history.replaceState(null,'','/#join/'+sessionStorage.getItem('team-invite'))
+   else if(register||location.hash==='#login'||location.hash==='#register')history.replaceState(null,'','/#library')
    onLogin(account)
   }
   catch(e){setError(message(e))}finally{setBusy(false)}

@@ -40,12 +40,14 @@ function indexFor(account:number,idea:number,repo:string,loc:RepoLocation,readme
 }
 export async function currentDoc(account:number,idea:number){
  const query=await pool.query(`SELECT feed->>'id' AS repo,feed->>'name' AS name,feed->>'branch' AS branch,
-    feed#>>'{commits,0,sha}' AS head,feed->'readme' AS readme FROM lab.project p JOIN public.ideas i ON i.id=p.idea WHERE p.idea=$1 AND i.account_id=$2`,[idea,account])
+    feed#>>'{commits,0,sha}' AS head,feed->'readme' AS readme FROM public.ideas i LEFT JOIN lab.project p ON p.idea=i.id
+    WHERE i.id=$1 AND (i.account_id=$2 OR EXISTS(
+     SELECT 1 FROM lab.idea_members m WHERE m.idea=i.id AND m.account=$2))`,[idea,account])
  const row=query.rows[0]
  ensure(row,'仓库关联已变化，请刷新。',404)
  const {repo,name,branch,head,readme}=row
  const index=readme?.body?indexFor(account,idea,repo,{name,branch,path:readme.path,head},readme):undefined
- return {name,repo,readme,index}
+ return {name,branch,repo,readme,index}
 }
 
 export function imageType(data:Buffer,path:string){

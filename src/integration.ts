@@ -1,8 +1,8 @@
 import type {Idea} from './types'
 export type Profile = Pick<Idea,'title'|'description'|'stage'|'art'|'tags'|'notebook'>
-export interface Revision {id:number;content:Profile;at:string;repo:string|null;sha:string|null;from:number|null}
+export interface Revision {author?:string;id:number;content:Profile;at:string;repo:string|null;sha:string|null;from:number|null}
 export interface Repository {id:number;name:string;private:boolean;branch:string;description:string}
-export interface Change {breaking?:boolean;sha:string;title:string;at:string}
+export interface Change {author?:string;breaking?:boolean;sha:string;title:string;at:string}
 export interface Iteration {branch:string;major:number;sha:string;head?:Change}
 export interface Branch extends Iteration {review?:{title:string;number:number;state:'open'|'merged'|'closed'}}
 export interface Readme {sha:string;path:string;cut:boolean;body?:string;images?:Record<string,string>}
