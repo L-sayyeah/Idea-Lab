@@ -16,3 +16,19 @@
 .dl-stack small,.dl-box small { font-size: 13px; color: #626c68; line-height: 1.65 }
 .work-detail ol { font-size: 14px; margin: 0; padding-left: 22px; line-height: 1.75 }
 .work-detail .work-command { justify-self: start; width: fit-content }
+.dl-git-bar,.dl-git-tabs,.dl-git-tabs button,.dl-git-list button { display:flex; align-items:center; gap:8px }
+.dl-git-bar,.dl-git-list button { justify-content:space-between }
+.dl-git-bar .il-link { flex:none; font-size:13px }
+.dl-git-tabs button,.dl-git-list button { background:white; color:#254940; border:1px solid #d8e2dc; border-radius:10px; padding:10px; cursor:pointer; font-size:14px }
+.dl-git-tabs button { flex:1; justify-content:center; padding-inline:4px }
+.dl-git-tabs button[aria-pressed=true] { background:#254940; color:white }
+.dl-git-list { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-height:min(35vh,300px); overflow-y:auto; overscroll-behavior:contain }
+.dl-git-list button { text-align:left; width:100%; line-height:1.4 }
+.dl-git-list button:is(:hover,[aria-pressed=true]),.dl-git-tabs button:hover { border-color:#458971 }
+.dl-git-list button[aria-pressed=true] { background:#e9f6ef }
+.dl-git-list button:focus-visible { outline:2px solid #458971; outline-offset:-3px }
+.dl-git-summary { display:grid; min-width:0; gap:4px; overflow-wrap:anywhere }
+.dl-git-summary>span { display:flex; flex-wrap:wrap; align-items:center; gap:5px }
+.dl-git-summary b { font-size:12px; background:#ddf0e7; color:#235949; border-radius:6px; padding:3px 7px }
+.dl-git-summary code { font-size:13px; color:#546963 }
+.dl-git-summary strong { font-size:14px; font-weight:550 }

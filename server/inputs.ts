@@ -10,6 +10,8 @@ const fields:Record<string,string>={
  '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
  '/api/ideas/:id/showcase':'action title intro body cover demo source',
  '/api/ideas/:id/agent':'action repo version draft edit mode confirmAuto useModel consent revision',
+ '/api/ideas/:id/project-agent':'action revision watch autoModel scope modelRevision dailyMode time focus consent confirmAuto question skill useModel',
+ '/api/ideas/:id/project-agent/question':'action revision request question modelRevision consent useModel id',
  '/api/drafts':'action id token body at',
  '/api/ideas/:id/automation':'action repo revision mode daily remind useModel modelRevision consent level',
  '/api/ideas/:id/tasks':'action id version member title detail kind practice journal method proof git criteria',
@@ -23,7 +25,7 @@ const fields:Record<string,string>={
  '/api/github/sync':'id','/api/github/unlink':'id repo'
 }
 const numeric=new Set(['id','practice','journal','member','days','uses','github','repo','remind','page','major','confirmId','art','idea','cover'])
-const flag=new Set(['images','team','send','enabled','daily','samples','consent','archived','confirmAuto','useModel'])
+const flag=new Set(['watch','autoModel','images','team','send','enabled','daily','samples','consent','archived','confirmAuto','useModel'])
 const text=(v:unknown)=>typeof v==='string'&&!v.includes('\0')&&v.isWellFormed()
 const plain=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype
 export function validateBody(path:string,data:unknown){
@@ -35,7 +37,7 @@ export function validateBody(path:string,data:unknown){
   for(const [k,v] of data){
    if(k==='files')ensure(v instanceof File,'附件无效。')
    else{
-    ensure(['action','version','revision','summary','outcome','url','github','practice','journal','keep','checks'].includes(k)&&!seen.has(k)&&text(v),'交付字段无效。')
+    ensure(['action','version','revision','summary','outcome','url','github','gitRef','practice','journal','keep','checks'].includes(k)&&!seen.has(k)&&text(v),'交付字段无效。')
     seen.add(k)
    }
   }

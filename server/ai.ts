@@ -154,16 +154,16 @@ export async function deliveryModel(id:number,revision:string,text:string,images
  }finally{busy.delete(id)}
 }
 // Same encrypted profile, DNS policy, one-request lock and daily budget as manual AI.
-export async function practiceModel(id:number,revision:string,privateRepo:boolean,text:string,valid:()=>Promise<boolean>){
+async function managedTurn<T>(id:number,revision:string,privateRepo:boolean,valid:()=>Promise<boolean>,
+ run:(profile:Omit<Profile,'key'>,limited:typeof fetch)=>Promise<T>){
  const saved=await read(id)
  const profile=await fallback(id,saved.config,saved.revision)
- ensure(profile&&saved.revision===revision&&revision!=='initial','模型配置已更改，请在实践助手中重新确认。',409)
+ ensure(profile&&saved.revision===revision&&revision!=='initial','模型配置已更改，请重新确认授权。',409)
  ensure(!privateRepo||localProvider(profile.provider),'私有仓库仅支持本机模型。',403)
  ensure(!busy.has(id),'模型正忙，请稍后重试。',409)
  busy.add(id)
  let dispatcher:Agent|undefined
  try{
-  const {draftWithPi}=await import('./pi.ts')
   dispatcher=await transport(profile)
   const deadline=AbortSignal.timeout(75000)
   let sent=false,quota:unknown
@@ -171,7 +171,7 @@ export async function practiceModel(id:number,revision:string,privateRepo:boolea
    const url=input instanceof Request?input.url:String(input)
    ensure(!sent&&url===profile.base+'/chat/completions'&&init?.method==='POST','模型地址无效。')
    sent=true
-   ensure(await valid(),'实践草稿已变化。',409)
+   ensure(await valid(),'项目或授权已变化。',409)
    try{await charge(id)}catch(e){quota=e;throw e}
    const opts:RequestInit&{dispatcher?:Agent}={
     method:'POST',body:init.body,redirect:'error',signal:deadline,
@@ -188,9 +188,20 @@ export async function practiceModel(id:number,revision:string,privateRepo:boolea
    }}))
    return new Response(body,{headers:{'Content-Type':'text/event-stream'}})
   }
-  try{return {...await draftWithPi(profile,text,limited),model:profile.model}}
+  const {provider,model,base}=profile
+  try{return {...await run({provider,model,base},limited),model}}
   catch(e){throw quota||e}
  }finally{busy.delete(id);await dispatcher?.close()}
+}
+export async function practiceModel(id:number,revision:string,privateRepo:boolean,text:string,valid:()=>Promise<boolean>){
+ const {draftWithPi}=await import('./pi.ts')
+ return managedTurn(id,revision,privateRepo,valid,(profile,limited)=>draftWithPi(profile,text,limited))
+}
+export async function projectModel(id:number,revision:string,privateRepo:boolean,text:string,prompt:string,valid:()=>Promise<boolean>){
+ const {structuredTurn}=await import('./pi.ts')
+ return managedTurn(id,revision,privateRepo,valid,async(profile,limited)=>({
+  output:await structuredTurn(profile,text,limited,prompt,2600) as unknown
+ }))
 }
 export async function modelRequest(path:string,id:number,data:ModelInput&{consent?:boolean;text?:string}){
  const {config,revision}=await read(id)

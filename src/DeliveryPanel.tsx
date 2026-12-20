@@ -7,6 +7,7 @@ import type {Idea} from './types'
 import type {Preferences} from './models'
 import {decisions,proofs,methods,gitRules,outcomes,type Policy,type Delivery,type DeliveryFile} from './delivery'
 import './delivery.css'
+import {GitEvidence,GitSummary} from './GitEvidence'
 
 export function Rules({value:p,set,board,locked,kind}:{value:Policy;set:(p:Policy)=>void;board:Board;locked:boolean;kind:string}){
  const auto=p.method==='receipt'
@@ -21,7 +22,7 @@ export function Rules({value:p,set,board,locked,kind}:{value:Policy;set:(p:Polic
     }}>{Object.entries(methods).map(([v,label])=><option key={v} value={v} disabled={v==='receipt'&&(board.access!=='owner'||kind!=='资料收集'||!!p.criteria.join('').trim()||p.git!=='optional')}>{label}</option>)}</select></label>
     <label>最低交付要求<select disabled={locked||auto} value={p.proof} onChange={e=>set({...p,proof:e.target.value as Policy['proof']})}>
      {Object.entries(proofs).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-    {p.proof==='evidence'&&<small>文件、链接、共享实践或项目日志，任选一项。</small>}
+    {p.proof==='evidence'&&<small>文件、Git 提交或标签、链接、共享实践或项目日志，任选一项。</small>}
     {(board.linked||p.git!=='optional')&&<label>GitHub 核验<select disabled={locked||auto} value={p.git} onChange={e=>set({...p,git:e.target.value as Policy['git']})}>
      {Object.entries(gitRules).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>}
     {p.method==='assist'&&<small>提交后由负责人选择是否将材料发送到自己的模型，最终由负责人决定。</small>}
@@ -45,8 +46,11 @@ function Round({row:d}:{row:Delivery}){
   {p.criteria.map((c,i)=><div key={c}>{b.checks.includes(i)?'✓ 已自查':'○ 未确认'}　{c}</div>)}
   {b.practice&&<p>共享实践 · {d.record||'已取消共享'}</p>}
   {b.journal&&<p>项目日志 · {d.note||'已取消共享'}</p>}
-  {[b.url,b.github].map((href,i)=>href&&<a key={i} href={href} rel="noreferrer" target="_blank">{i?'GitHub':'链接'} ↗ {href}</a>)}
-  {b.verified?<small>{gitRules[p.git]} · 提交时已核验 {b.verified.sha.slice(0,10)} {b.verified.target&&'→ '+b.verified.target+(b.verified.merged?' 已合并':' 未合并')} · {b.verified.matched?'作者匹配':'未确认作者身份'}</small>:b.github&&<small>仅作参考，未核验。</small>}
+  {b.url&&<a href={b.url} rel="noreferrer" target="_blank">链接 ↗ {b.url}</a>}
+  {b.gitProof?<div className="dl-box dl-stack"><GitSummary item={b.gitProof}/>
+   <a href={b.github} rel="noreferrer" target="_blank">在 GitHub 查看这次提交 ↗</a>
+  </div>:b.github&&<a href={b.github} rel="noreferrer" target="_blank">GitHub ↗ {b.github}</a>}
+  {b.verified?<small>{gitRules[p.git]} · 提交时已核验 {b.verified.sha.slice(0,10)} {b.verified.target&&'→ '+b.verified.target+(b.verified.merged?' 已合并':' 未合并')} · {b.verified.matched?'作者匹配':'未确认作者身份'}</small>:b.github&&<small>{b.gitProof?'来自项目仓库记录，未核验提交者身份。':'仅作参考，未核验。'}</small>}
   {d.files.map(f=><a className="dl-asset" key={f.id} href={fileUrl(f.id)} target="_blank" rel="noreferrer">
    {f.mime.startsWith('image/')?<img src={fileUrl(f.id)} alt="" loading="lazy"/>:<Paperclip size={15}/>}<span>{f.name} · {size(f.size)}</span></a>)}
   {report&&<div className="dl-box"><strong>Agent 预审 · {report.model}</strong><p>{report.summary}</p>
@@ -117,6 +121,8 @@ export function DeliveryPanel({idea,board,item:t,close,done}:Props){
    {!!p.criteria.length&&<div className="dl-box">逐项自查 · 未满足的条件可以留空
     {p.criteria.map((c,i)=><label className="dl-check" key={c}><input type="checkbox" checked={checks.includes(i)} onChange={e=>mark(e.target.checked?[...checks,i]:checks.filter(n=>n!==i))}/>{c}</label>)}</div>}
    <label>完成说明<textarea name="summary" rows={4} defaultValue={draft?.body.summary} maxLength={8000} placeholder="做了什么？观察到什么？还有哪些问题？"/></label>
+   {p.git==='pr'||p.git==='merged'?<label>{gitRules[p.git]}<input type="url" name="github" placeholder="https://github.com/…/pull/…" defaultValue={draft?.body.gitProof?'':draft?.body.github}/></label>:
+    (board.linked||draft?.body.gitProof)&&<GitEvidence idea={idea.id} draft={draft?.body} required={p.git==='commit'}/>}
    <label>实践结论<select name="outcome" defaultValue={draft?.body.outcome}>{outcomes.map(o=><option key={o}>{o}</option>)}</select></label>
    <div className="dl-stack">
     <label className="dl-drop" onDrop={e=>{e.preventDefault();if(!request.busy)add(e.dataTransfer.files)}} onDragOver={e=>e.preventDefault()}>
@@ -127,15 +133,14 @@ export function DeliveryPanel({idea,board,item:t,close,done}:Props){
     {[...kept,...files].map((f,i)=><div className="dl-asset" key={i}><span>{'id' in f?<a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.name}</a>:f.name} · {size(f.size)}</span>
      <button className="il-link" type="button" onClick={()=>'id' in f?keep(kept.filter(k=>k!==f)):pick(files.filter(k=>k!==f))}>移除</button></div>)}
    </div>
-   <details className="dl-box" open={p.proof==='evidence'||p.git!=='optional'||!!draft}><summary>关联材料 · 链接、实践、日志、GitHub</summary>
+   <details className="dl-box" open={p.proof==='evidence'||!!draft}><summary>其他材料 · 链接、实践、日志</summary>
     <div className="dl-stack">
      <label>外部链接<input type="url" name="url" placeholder="https://" defaultValue={draft?.body.url}/></label>
      {!!records.length&&<label>共享实践<select name="practice" defaultValue={draft?.body.practice}><option value="">不关联</option>
       {records.map(e=><option key={e.id} value={e.id}>{e.method.slice(0,70)}</option>)}</select></label>}
      {!!board.notes.length&&<label>项目日志<select name="journal" defaultValue={draft?.body.journal}><option value="">不关联</option>
       {board.notes.map(e=><option key={e.id} value={e.id}>{e.text}</option>)}</select></label>}
-     <label>GitHub · {gitRules[p.git]}<input type="url" name="github" placeholder="https://github.com/…" defaultValue={draft?.body.github}/></label>
-     {p.git!=='optional'&&<small>使用你本人的仓库读取权限核验，不会写入或合并代码。</small>}
+     {!board.linked&&!draft?.body.gitProof&&p.git==='optional'&&<label>GitHub 链接<input type="url" name="github" placeholder="https://github.com/…" defaultValue={draft?.body.github}/></label>}
     </div>
    </details>
    <p className="il-hint">草稿仅自己可见，变更执行人后清除。正式提交后项目成员可查看本轮材料。{p.method==='assist'&&'负责人可授权模型预审。'}</p>

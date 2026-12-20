@@ -163,7 +163,7 @@ export async function memberProgress(account:number,idea:number,page=1){
   const state=info.state
   const pending=state?.pendingRemote?.version||(state?.pending?.length?'major':'')
   return {id,name,branch,synced,more,version:state?.version,pending,mode:state?.mode,
-   commits:labelCommits(commits,info.tags||[],info.history||[],state,info.recent||[])}
+   tags:info.tags||[],commits:labelCommits(commits,info.tags||[],info.history||[],state,info.recent||[])}
  }
  if(page===1&&source.shared){
   return annotated(source.shared.items,!!source.shared.more,source.name,source.branch,source.at)

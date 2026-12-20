@@ -1,0 +1,71 @@
+/* Full-page transcript. The quick prompt and answers live in agentSpirit.css. */
+.pa-welcome-mark {display:grid;place-items:center;flex:none;border-radius:50%}
+.il .pa-chat-private {display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#647873;margin:0 0 16px}
+.pa-conversation {
+ display:flex; min-width:0; min-height:0; flex-direction:column; background:#f6f9f7;
+ border:1px solid #dbe5e0; border-radius:17px; overflow:hidden; height:clamp(420px,62dvh,720px);
+}
+.il .pa-conversation .pa-chat {
+ flex:1 1 0; position:relative; overflow-y:auto; min-height:0; max-height:none; padding:19px clamp(16px,3.5vw,36px) 14px;
+ scrollbar-width:thin; scrollbar-color:#cfddd7 transparent; overscroll-behavior:contain; overflow-anchor:none;
+}
+.pa-welcome { display:flex; flex-direction:column; align-items:center; text-align:center; padding:clamp(12px,3dvh,30px) 5px 6px; margin:auto; max-width:480px }
+.pa-welcome-mark { width:56px; height:56px; background:#e0f1eb; color:#1f7360; margin-bottom:13px }
+.il .pa-welcome h3 { font-size:20px; letter-spacing:.01em; font-weight:600 }
+.il .pa-welcome p { font-size:13px; color:#637872; margin:6px auto 18px; max-width:34em; overflow-wrap:anywhere }
+.pa-welcome>div { display:flex; justify-content:center; gap:8px; flex-wrap:wrap }
+.il .pa-welcome button {
+ border:1px solid #d8e5df; border-radius:12px; font-size:13px; color:#235b4f; background:white;
+ padding:8px 12px; white-space:normal; text-align:left; line-height:1.6;
+}
+.il .pa-welcome button:hover:not(:disabled) { border-color:#8ebfac; color:#125f4e; background:#edf7f3 }
+.pa-welcome button svg { opacity:.68 }
+.pa-turn { max-width:820px; margin:0 auto }
+.pa-turn+.pa-turn { margin-top:19px }
+.il .pa-turn .pa-question {
+ margin:0 0 16px auto!important; color:#f3fff9; background:#175448; font-size:14px; line-height:1.8;
+ border-radius:17px 17px 4px 17px; padding:10px 15px!important; max-width:min(86%,680px);
+}
+.pa-speaker { display:flex; align-items:center; gap:7px; font-size:12px; color:#667973; min-width:0; margin-bottom:7px }
+.pa-speaker span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.pa-speaker :is(b,svg) { color:var(--pa-green); flex:none }
+.il .pa-speaker time { margin-left:auto; color:#71817e; flex:none; font-size:11px; white-space:nowrap }
+.pa-turn .pa-reply { background:white; padding:13px 16px; border-radius:4px 16px 16px; border:1px solid #dfe8e3; box-shadow:0 1px 3px #25473304 }
+.il .pa-turn .pa-answer { margin:0; font-size:14px; line-height:1.82; color:#243834 }
+.pa-turn .pa-links { margin:9px 0 -3px; padding-top:7px; border-top:1px solid #edf1ee }
+.il .pa-reply-more { margin-top:10px; font-size:13px; color:#246858 }
+.pa-reply-more summary { cursor:pointer; width:fit-content; font-weight:500 }
+.pa-reply-more .pa-compact { display:block; color:var(--ink) }
+.pa-reply-more .pa-group { margin-top:8px; padding:12px }
+.pa-answer+.pa-action-card { margin-top:10px }
+.pa-action-card { display:grid; gap:6px; justify-items:start; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere }
+.pa-action-card strong { font-size:15px; font-weight:600 }
+.il .pa-action-card p { font-size:13px; color:#526961; white-space:pre-wrap; max-height:6.8em; overflow:auto }
+.il .pa-action-card .pa-apply { padding:7px 12px; border-radius:10px; margin-top:4px; background:#e1f2eb; color:#165846; font-weight:600 }
+.il .pa-action-card .pa-apply:hover { background:#cfe9e0; color:#133b32 }
+.il .pa-conversation .pa-compose { margin:0 14px 14px; flex:none; padding:10px 13px; border-radius:15px }
+.il .pa-conversation .pa-compose textarea { display:block; min-height:44px; line-height:1.55; max-height:20dvh; resize:none; font-size:14px }
+.il .pa-conversation .pa-send { padding:7px 15px; font-size:14px; min-height:36px }
+.il .pa-conversation .pa-send:disabled { background:#3c665c }
+.pa-conversation .pa-compose small { font-size:11px; line-height:1.5 }
+.il .pa-conversation>:is(.pa-success,.pa-warn,.pa-busy) { flex:none; margin:0 14px 8px; padding:7px 11px; line-height:1.6; max-height:18dvh; overflow:auto }
+.pa-thinking { display:flex; gap:3px; align-items:center; height:16px }
+.pa-thinking i { background:#518677; display:block; width:4px; height:4px; border-radius:50%; animation:chat-pulse 1.2s ease-in-out infinite }
+.pa-thinking i:nth-child(2) { animation-delay:.15s }
+.pa-thinking i:nth-child(3) { animation-delay:.3s }
+@keyframes chat-pulse { 0%,80%,100%{opacity:.4} 40%{transform:translateY(-3px);opacity:1} }
+@media (prefers-reduced-motion:reduce){.pa-thinking i{animation:none}}
+@media(max-width:600px){
+ .il .pa-conversation .pa-chat { padding:14px 12px }
+ .il .pa-turn .pa-reply { padding:12px }
+ .il .pa-conversation .pa-compose { margin:0 9px 10px }
+ .il .pa-conversation .pa-compose textarea { font-size:16px }
+ .il .pa-welcome { padding:12px 1px 4px }
+ .pa-welcome-mark { width:46px; height:46px }
+ .il .pa-welcome button { padding:9px 11px }
+ .pa-conversation .pa-compose select { font-size:13px }
+}
+@media(max-height:540px){
+ .il .pa-conversation .pa-compose { padding-block:6px; margin-bottom:6px }
+ .il .pa-conversation .pa-compose textarea { height:36px; min-height:36px }
+}

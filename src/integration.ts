@@ -17,7 +17,7 @@ export interface Feed extends Repository {
  pull:{title:string;number:number;merged:boolean}|null; missing:string[]; code?:CodeInfo;intervalMinutes?:number
 }
 export interface Connection {login:string;kind:'app'|'token'|'public'|'none';install:string;manage:string}
-export interface Project {automation?:import('./automation').Manager;drafts?:number;idea:number;feed:Feed;at:string;error:string|null;marks:CodeMark[];nextAt?:string;syncing?:boolean;paused?:boolean;agent?:PracticeAgent}
+export interface Project {agentDaily?:'personal'|'team'|'legacy';automation?:import('./automation').Manager;drafts?:number;idea:number;feed:Feed;at:string;error:string|null;marks:CodeMark[];nextAt?:string;syncing?:boolean;paused?:boolean;agent?:PracticeAgent}
 export type PracticeMode='review'|'auto'|'off'
 export interface Evidence {kind:'提交'|'合并'|'发行'|'大版本'|'分支'; title:string; url:string; at?:string}
 export interface PracticeDraft {

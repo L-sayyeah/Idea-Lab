@@ -247,7 +247,9 @@ export async function githubRead(account:number,path:string){
   return {repo,name,branch,readme:readme?{...readme,images:index?.images}:null}
  }
  if(path==='/api/github/projects')return (await pool.query(`SELECT p.idea,(p.feed - 'reviews' - 'window' - 'activity') #- '{readme,body}' AS feed,p.at,p.error,i.archived AS paused,
-  mgt.state AS automation,(SELECT count(*)::int FROM lab.daily_drafts d WHERE d.idea=i.id AND d.repo_id=mgt.repo_id) AS drafts,
+  mgt.state AS automation,(SELECT count(*)::int FROM lab.daily_drafts d WHERE d.idea=i.id AND d.repo_id=mgt.repo_id
+   AND NOT EXISTS(SELECT 1 FROM lab.agent_days ad WHERE ad.idea=i.id AND ad.day=d.day)) AS drafts,
+  (SELECT config->>'daily' FROM lab.project_agents WHERE idea=i.id AND account=i.account_id) AS "agentDaily",
   a.state - 'account' - 'queue' - 'privateRepo' AS agent,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('major',m.major,'title',m.title,'sha',m.sha,'at',m.at) ORDER BY m.major DESC)
    FROM lab.code_marks m WHERE m.idea=p.idea AND m.repo_id=(p.feed->>'id')::bigint),'[]'::jsonb) marks

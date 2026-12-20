@@ -99,6 +99,9 @@ export async function ideas(account:number,id?:number):Promise<Idea[]>{
  recordId(account)
  if(id!==undefined)await projectAccess(account,id)
  const grants=(await pool.query(`SELECT i.id,m.access,
+  (SELECT left(coalesce(a.brief#>>'{plan,0,title}',a.brief#>>'{improvements,0,title}',a.brief#>>'{ideas,0,title}'),100)
+    FROM lab.project_agents a WHERE a.idea=i.id AND a.account=$1 AND i.account_id=$1
+     AND NOT i.archived AND a.config->>'watch'='true') AS hint,
   (SELECT jsonb_build_object('total',count(*),'done',count(*) FILTER(WHERE state='done'),
     'mine',count(*) FILTER(WHERE state<>'done' AND assignee=$1))
     FROM lab.idea_tasks WHERE idea=i.id) AS tasks,
@@ -121,7 +124,7 @@ export async function ideas(account:number,id?:number):Promise<Idea[]>{
   if(!logs.has(x.ideaId))logs.set(x.ideaId,[])
   logs.get(x.ideaId)!.push({id:x.id,author:author?.name,team:!!author?.shared,method:x.method,result:x.result,next:x.next||'',link:x.link||'',attachments:x.assets||[],createdAt:x.createdAt,origin:sourceById.get(x.id)})
  }
- return rows.map(r=>({tasks:byId.get(r.id).tasks,access:byId.get(r.id).access||"owner",members:byId.get(r.id).members,id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.accountId===account&&r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
+ return rows.map(r=>({agentHint:byId.get(r.id).hint||undefined,tasks:byId.get(r.id).tasks,access:byId.get(r.id).access||"owner",members:byId.get(r.id).members,id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.accountId===account&&r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
 }
 export const update=(row:any,data:any)=>db.update({collection:'ideas',id:row.id,data:{...data,updatedAt:new Date().toISOString()}})
 export async function addIdea(account:number,data:any){

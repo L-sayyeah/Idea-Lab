@@ -30,7 +30,8 @@ function Settings({p,close,write}:{p:Managed;close:()=>void;write:Write}){
    {(Object.keys(modes) as Mode[]).map(m=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>setMode(m)}>{modes[m]}</button>)}
   </div>
   <p className="il-hint">{mode==='github'?'自动跟随稳定版本的修订和功能更新。跨主版本需负责人确认，不会自动回退。':mode==='local'?'每轮新提交合并升级一次。feat 升功能版本，修复升修订号，明确的不兼容变更等你确认。':'自己选择提交批次的升级级别。切换模式不会补算之前的提交。'}</p>
-  <label className="il-consent"><input type="checkbox" checked={daily} onChange={e=>log(e.target.checked)}/>每天按提交日期生成开发日志草稿</label>
+  {p.agentDaily&&p.agentDaily!=='legacy'?<p className="il-hint">当前由「项目 Agent」写入每日日志。可在助手设置中恢复按提交生成草稿。</p>:
+   <label className="il-consent"><input type="checkbox" checked={daily} onChange={e=>log(e.target.checked)}/>每天按提交日期生成开发日志草稿</label>}
   <label>停更提醒<select value={remind} onChange={e=>days(Number(e.target.value))}>
    {[0,7,14,30,60].map(n=><option value={n} key={n}>{n?n+' 天无主线提交':'关闭'}</option>)}
   </select></label>

@@ -10,7 +10,7 @@ import type {Daily} from './automation'
 import type {Idea} from './types'
 import './journal.css'
 
-type Entry={team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
+type Entry={automatic?:boolean;managed?:boolean;team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
 type Page={drafts:Daily[];entries:Entry[];more:boolean}
 type Context={ideas:Idea[];scope?:Idea;changed?:()=>void}
 type Action={draft?:Daily;entry?:Entry;remove?:boolean}
@@ -59,6 +59,7 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
    <button type="button" className="il-link" onClick={()=>show(!preview)} disabled={!body.trim()}><Eye size={16}/>{preview?'继续编辑':'预览'}</button>
    <button type="submit" className="il-btn il-primary" disabled={!body.trim()}><Check size={16}/>保存日志</button>
   </>}>
+  {entry?.automatic&&<p className="il-hint">这是项目 Agent 生成的日志。手动保存后，助手不会再自动更新这篇内容。</p>}
   <div className="journal-fields">
    <label>日志时间<input type="datetime-local" required value={at} min="0001-01-01T00:00" max="9999-12-31T23:59" onChange={e=>setAt(e.target.value)}/></label>
    {draft||scope?<label>关联创意<input readOnly value={draft?.title||scope?.title}/></label>:
@@ -101,9 +102,9 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
  return <li className="journal-card">
   <header>
    <time dateTime={e.at} title={stamp(e.at)}>{timeOf(e.at)}</time>
-   <span className="journal-author">{e.author} · {e.team?'项目共享':'仅自己'}</span>
+   <span className="journal-author">{e.automatic?'项目 Agent · ':''}{e.author} · {e.team?'项目共享':'仅自己'}</span>
    <ReleaseLabels body={e.body}/>
-   {e.version>1&&<small>已编辑</small>}
+   {e.version>1&&<small>{e.managed?'已自动补充':e.automatic?'已手动编辑 · 停止补写':'已编辑'}</small>}
    <div className="journal-actions">
     {e.editable&&<button className="il-icon" aria-label="编辑日志" title="编辑日志" onClick={()=>edit({entry:e})}><Pencil size={15}/></button>}
     {e.removable&&<button className="il-icon" aria-label="删除日志" title="删除日志" onClick={()=>edit({entry:e,remove:true})}><Trash2 size={15}/></button>}
@@ -153,7 +154,13 @@ export function Journal({ideas,scope,changed}:Context){
    if(document.hidden)return
    const seq=request.current
    api<Page>('/api/journal'+(scope?'?idea='+scope.id:'')).then(r=>{
-    if(live&&seq===request.current)setPage(prev=>prev?{...prev,drafts:r.drafts}:prev)
+    if(live&&seq===request.current)setPage(prev=>{
+     if(!prev||prev.entries.length<=20||!r.more)return r
+     const edge=prev.entries.findIndex(e=>e.id===r.entries.at(-1)?.id)
+     if(edge<0)return r
+     const ids=new Set(r.entries.map(e=>e.id))
+     return {...prev,drafts:r.drafts,entries:[...r.entries,...prev.entries.slice(edge+1).filter(e=>!ids.has(e.id))]}
+    })
    }).catch(()=>{})
   }
   const timer=window.setInterval(update,30000)

@@ -9,7 +9,8 @@ import {deliveryModel} from './ai.ts'
 import {client,parseRepo} from './github.ts'
 import {getAccount} from './githubAccounts.ts'
 import {cleanupDeletedFiles} from './deleteIdea.ts'
-import {outcomes,type Policy,type DeliveryBody} from '../src/delivery.ts'
+import {gitChoices,outcomes,type Policy,type DeliveryBody} from '../src/delivery.ts'
+import {memberProgress} from './tasks.ts'
 
 const folder='data/uploads/'
 const MB=1024*1024
@@ -19,7 +20,7 @@ async function tx(fn:(c:PoolClient)=>Promise<void>){
  catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 export async function historyOf(account:number,idea:number,task:number){
- await projectAccess(account,idea);recordId(task)
+ const {access}=await projectAccess(account,idea);recordId(task)
  const rows=await pool.query(`SELECT d.id,d.status,d.round,d.revision,d.at,d.body,d.policy,d.report,d.opinion,d.reviewed,
   a.name AS author,r.name AS reviewer,left(j.body,500) AS note,left(e.method,300) AS record,
   coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size) ORDER BY f.id)
@@ -30,6 +31,12 @@ export async function historyOf(account:number,idea:number,task:number){
    AND EXISTS(SELECT 1 FROM lab.team_practices p WHERE p.experiment=e.id AND p.shared)
   WHERE t.idea=$1 AND t.id=$2 AND (d.status<>'draft' OR d.author=$3)
   ORDER BY (d.status='draft') DESC,d.round DESC`,[idea,task,account])
+ // Observers cannot read repository activity, including stored commit details.
+ if(access==='viewer')for(const row of rows.rows)if(row.body.gitProof){
+  delete row.body.gitProof
+  delete row.body.verified
+  row.body.github=''
+ }
  return rows.rows
 }
 
@@ -72,6 +79,7 @@ async function checkGithub(account:number,idea:number,rule:Policy['git'],url:str
   ensure(String(repo.id)===project.id,'仓库已变化。',409)
   if(commit){
    const r=(await api.request('GET /repos/{owner}/{repo}/commits/{ref}',{...target,ref:match[3]})).data
+   ensure(r.sha===match[3].toLowerCase(),'提交编号不匹配，请重新选择。',409)
    return {sha:r.sha,matched:!!identity&&String(r.author?.id)===identity.github,repo:project.id,at}
   }
   const p=(await api.request('GET /repos/{owner}/{repo}/pulls/{pull_number}',{...target,pull_number:Number(match[3])})).data
@@ -102,6 +110,19 @@ export async function deliver(account:number,idea:number,task:number,form:FormDa
   practice:association(form.get('practice')),journal:association(form.get('journal'))}
  ensure(outcomes.includes(body.outcome)&&body.checks.every(n=>n<policy.criteria.length),'请检查实践结论与自查项。')
  if(body.github)ensure(/^https:\/\/github\.com\//i.test(body.github),'请使用 GitHub 链接。')
+ const key=clean(form.get('gitRef'),512)
+ if(key){
+  ensure(!body.github,'请选择一条 Git 提交或填写一个 GitHub 链接。')
+  ensure(policy.git==='optional'||policy.git==='commit','此任务要求 PR，不能用代码提交代替。')
+  const parts=/^([1-9]\d{0,15}):([1-9]\d{0,5}):([a-f0-9]{40}):([a-zA-Z0-9+.-]*)$/.exec(key)
+  ensure(parts,'提交选择无效。')
+  const page=Number(parts[2])
+  const source=await memberProgress(account,idea,page)
+  const selected=gitChoices(source,page,!!parts[4]).find(item=>item.key===key)
+  ensure(selected,'仓库、提交列表或标签已变化，请重新选择。',409)
+  body.gitProof=selected
+  body.github='https://github.com/'+source.name+'/commit/'+selected.sha
+ }
  const keep=ids(form.get('keep')),uploads=form.getAll('files')
  ensure(uploads.length+keep.length<=6,'最多保留 6 个文件。')
  if(submit){
@@ -114,6 +135,12 @@ export async function deliver(account:number,idea:number,task:number,form:FormDa
  try{
   await tx(async c=>{
    await locked(c,idea,task,version)
+   if(body.gitProof){
+    const [repo]=body.gitProof.key.split(':')
+    const current=await c.query("SELECT feed#>'{code,tags,items}' AS tags FROM lab.project WHERE idea=$1 AND feed->>'id'=$2 FOR SHARE",[idea,repo])
+    const {sha,tag}=body.gitProof
+    ensure(current.rowCount&&(!tag||current.rows[0].tags?.some((t:{tag:string;sha:string})=>t.tag===tag&&t.sha===sha)),'仓库或标签已变化，请重新选择。',409)
+   }
    if(body.verified)ensure((await c.query("SELECT 1 FROM lab.project WHERE idea=$1 AND feed->>'id'=$2 FOR SHARE",[idea,(body.verified as {repo?:string}).repo])).rowCount,'仓库关联已变化，请重新提交。',409)
    if(body.practice)ensure((await c.query(`SELECT 1 FROM public.experiments e JOIN lab.team_practices p ON e.id=p.experiment
      WHERE e.id=$1 AND e.idea_id=$2 AND p.shared`,[body.practice,idea])).rowCount,'请选择本项目的共享实践。')

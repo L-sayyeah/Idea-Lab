@@ -320,9 +320,46 @@ assert.equal(major.pendingRemote.version,'2.0.0')
 const tagged=await c(route+'/member-progress')
 assert.deepEqual(tagged.commits[0].badges,['v2.0.0','大版本待确认'])
 assert.deepEqual(tagged.commits[1].badges,['归入 v2.0.0'])
+const gitTask=async(git='optional')=>{
+ const entry=(await a(board,{...create,proof:'evidence',git})).tasks[0]
+ const task=(await a(board,cmd('claim',entry))).tasks[0]
+ return {task,path:board+'/'+task.id+'/deliveries'}
+}
+const byTag=await gitTask(),byCommit=await gitTask('commit')
+const tagKey='101:1:'+'d'.repeat(40)+':v2.0.0',commitKey='101:1:'+'1'.repeat(40)+':'
+assert.equal(tagged.tags[0].tag,'v2.0.0')
+await a(byTag.path,form(byTag.task,{gitRef:'invalid'}),400)
+await a(byTag.path,form(byTag.task,{gitRef:tagKey.replace('101:','999:')}),409)
+await a(byTag.path,form(byTag.task,{gitRef:tagKey.replace('v2','v3')}),409)
+await a(byTag.path,form(byTag.task,{gitRef:tagKey,github:'https://github.com/tester/demo'}),400)
+await a(byTag.path,form(byTag.task,{gitRef:tagKey,action:'draft'}))
+assert.deepEqual(await c(byTag.path),[])
+const gitDraft=(await a(byTag.path))[0]
+assert.equal(gitDraft.body.gitProof.key,tagKey)
+await a(byTag.path,form(byTag.task,{gitRef:tagKey,revision:String(gitDraft.revision)}))
+assert.equal((await c(byTag.path))[0].body.github,'https://github.com/tester/demo/commit/'+'d'.repeat(40))
+const onlyPr=await gitTask('pr')
+await a(onlyPr.path,form(onlyPr.task,{gitRef:commitKey}),400)
+try{
+ globalThis.fetch=async(input,opts)=>{
+  assert.equal(opts?.method??'GET','GET')
+  const path=new URL(String(input)).pathname
+  if(path==='/repos/tester/demo')return Response.json({id:101,default_branch:'main'})
+  assert.equal(path,'/repos/tester/demo/commits/'+'1'.repeat(40))
+  return Response.json({sha:'1'.repeat(40)})
+ }
+ await deliver(alice,id,byCommit.task.id,form(byCommit.task,{gitRef:commitKey}))
+}finally{globalThis.fetch=network}
+const proof=(await c(byCommit.path))[0].body
+assert.deepEqual(proof.gitProof.badges,['归入 v2.0.0'])
+assert.equal(proof.verified.sha,'1'.repeat(40))
 const confirmTag={action:'confirmRemote',repo:101,revision:major.revision}
 await c(route+'/automation',confirmTag,404)
 const updatedTag=await tagUpdates('2.0.0','e')
+assert.equal((await c(byTag.path))[0].body.gitProof.sha,'d'.repeat(40))
+const movedTag=await gitTask()
+await a(movedTag.path,form(movedTag.task,{gitRef:tagKey}),409)
+console.log('PASS Git evidence: draft, tag, commit verification, PR policy, repository boundary and immutable SHA')
 await a(route+'/automation',confirmTag,409)
 const accepted={...confirmTag,revision:updatedTag.revision}
 await a(route+'/automation',accepted)
@@ -360,6 +397,8 @@ try{
 await a('team',{action:'role',id,member:carol,access:'viewer'})
 assert.equal((await c(doc)).readme.body,readme.body)
 await c(route+'/member-progress',undefined,403)
+const observerDelivery=(await c(byTag.path))[0].body
+assert.ok(!observerDelivery.gitProof&&!observerDelivery.github&&!observerDelivery.verified)
 await c('team',{action:'leave',id})
 await c(doc,undefined,404)
 await c(sharedDoc.readme.images['docs/example.png'].slice(5),undefined,404)

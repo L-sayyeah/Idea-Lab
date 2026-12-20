@@ -146,9 +146,11 @@ export async function manage(id:number,command?:Command){
    }
   }
   if(s.daily&&fresh.length){
+   const schedule=(await c.query("SELECT config FROM lab.project_agents WHERE idea=$1 AND config->>'daily' IN ('personal','team') AND config->>'watch'='true'",[id])).rows[0]?.config
    const grouped=new Map<string,Change[]>()
    for(const item of fresh){
     const day=dateOf(item.at)
+    if(schedule&&day>=schedule.since)continue
     grouped.set(day,[...(grouped.get(day)||[]),item])
    }
    for(const [day,items] of grouped){

@@ -36,7 +36,9 @@ export async function journal(user:User,params:URLSearchParams){
  ensure(!cursor||validId(last),'日志页码无效。')
  const result=await pool.query(`
   SELECT j.id, j.happened_at AS at, j.body, j.version, i.id AS idea, j.team_idea IS NOT NULL AS team, i.title, u.name AS author,
-   j.author=$1 AS editable, j.author=$1 AS removable
+   j.author=$1 AS editable, j.author=$1 AS removable,
+   EXISTS(SELECT 1 FROM lab.agent_days d WHERE d.entry=j.id) AS automatic,
+   EXISTS(SELECT 1 FROM lab.agent_days d WHERE d.entry=j.id AND d.entry_version=j.version) AS managed
   FROM lab.journal j JOIN public.users u ON u.id=j.author LEFT JOIN public.ideas i ON i.id=coalesce(j.team_idea,j.idea)
     AND (i.account_id=$1 OR EXISTS(SELECT 1 FROM lab.idea_members m WHERE m.idea=i.id AND m.account=$1))
   WHERE (j.author=$1 OR (j.team_idea IS NOT NULL AND i.id IS NOT NULL)) AND ($2::integer IS NULL OR i.id=$2)
@@ -47,6 +49,7 @@ export async function journal(user:User,params:URLSearchParams){
  const drafts=cursor||q?[]:(await pool.query(`SELECT d.id,d.token,d.idea,d.at,d.day,d.body,i.title
   FROM lab.daily_drafts d JOIN public.ideas i ON i.id=d.idea JOIN lab.project p ON p.idea=i.id
   WHERE i.account_id=$1 AND ($2::integer IS NULL OR i.id=$2) AND d.repo_id::text=p.feed->>'id'
+   AND NOT EXISTS(SELECT 1 FROM lab.agent_days ad WHERE ad.idea=i.id AND ad.day=d.day)
   ORDER BY d.at DESC,d.id DESC LIMIT 20`,[user.id,idea])).rows
  return {drafts,entries:result.rows.slice(0,20),more:result.rows.length>20}
 }

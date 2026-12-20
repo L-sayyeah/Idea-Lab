@@ -1,6 +1,8 @@
 'use client'
 import {useEffect,useState} from 'react'
 import {Activity} from './Activity'
+import {ProjectAgent,type AgentView} from './ProjectAgentPanel'
+import {Orbit} from 'lucide-react'
 import {Tasks} from './Tasks'
 import {ListChecks,ArrowUpRight,BookOpen,NotebookPen,GitBranch,Github,PenLine,RefreshCw} from 'lucide-react'
 import {api} from './client'
@@ -83,10 +85,51 @@ function Related({idea,ideas}:{idea:Idea;ideas:Idea[]}){
  return list.length?<aside className="related-list"><b>相关经验</b>{list.map(({i,hits})=><a key={i.id} href={'#idea/'+i.id}>{i.title} · {hits.slice(0,2).join(' / ')}</a>)}</aside>:null
 }
 
-export function ProjectPages({ideas,idea,project,write,changed,refresh}:{refresh:()=>void;ideas:Idea[];idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
- const [chosen,select]=useState<'note'|'readme'|'development'|'journal'|'tasks'>(location.hash.endsWith('/mine')?'tasks':'note')
+export function ProjectPages({ideas,idea,project,write,changed,refresh,models}:{models:()=>void;refresh:()=>void;ideas:Idea[];idea:Idea;project?:Project;write:()=>void;changed:()=>void}){
+ const allowAgent=idea.access==='owner'||idea.access==='editor'
+ type Tab='note'|'readme'|'development'|'journal'|'tasks'|'agent'
+ function page():Tab{
+  const name=location.hash.replace(/\/(chat|reply)$/,'').split('/')[2]
+  if(name==='mine')return 'tasks'
+  if(name==='agent'&&allowAgent)return 'agent'
+  return name==='journal'||name==='tasks'||name==='development'||name==='readme'?name:'note'
+ }
+ function currentView():AgentView{
+  if(page()==='agent')return location.hash.endsWith('/chat')?'chat':location.hash.endsWith('/skills')?'tools':'report'
+  if(idea.archived)return 'closed'
+  return location.hash.endsWith('/chat')?'prompt':location.hash.endsWith('/reply')?'answer':'closed'
+ }
+ const [chosen,choose]=useState<Tab>(page)
+ const [view,display]=useState<AgentView>(currentView)
+ useEffect(()=>{
+  const follow=()=>{
+   if(location.hash.split('/')[1]!==String(idea.id))return
+   choose(page());display(currentView())
+  }
+  window.addEventListener('hashchange',follow)
+  return ()=>window.removeEventListener('hashchange',follow)
+ },[idea.id,allowAgent,idea.archived])
+ function select(next:Tab,mode:AgentView=next==='agent'?'report':view==='prompt'?'prompt':'closed'){
+  if(location.hash.split('/')[1]!==String(idea.id))return
+  const section=next==='note'?'':next==='tasks'&&location.hash.replace(/\/(chat|reply)$/,'').endsWith('/mine')?'/mine':'/'+next
+  const suffix=mode==='chat'||mode==='prompt'?'/chat':mode==='answer'?'/reply':mode==='tools'?'/skills':''
+  // This workspace owns its fragment. Keep the browser's native hash events
+  // so a delayed router state update cannot replace a newer project selection.
+  const hash='#idea/'+idea.id+section+suffix
+  if(location.hash!==hash)location.replace(hash)
+  choose(next);display(mode)
+ }
+ function switchAgent(next:AgentView){
+  if(next==='closed'||next==='prompt'||next==='answer')select(chosen==='agent'?'note':chosen,next)
+  else{
+   select('agent',next)
+   if(chosen!=='agent'||next==='chat'){
+    requestAnimationFrame(()=>document.querySelector('.project-pages .page-choices')?.scrollIntoView({block:'start'}))
+   }
+  }
+ }
  const [focus,focusOn]=useState<number>()
- const tab=chosen
+ const tab=chosen==='agent'&&!allowAgent?'note':chosen
  const f=project?.feed
  const summary=project?codeSummary(project.feed,project.marks):null
  const latest=[...(f?.branches?.items||[])].sort((a,b)=>(b.head?.at||'').localeCompare(a.head?.at||''))[0]
@@ -97,18 +140,25 @@ export function ProjectPages({ideas,idea,project,write,changed,refresh}:{refresh
   {project&&<SyncBar project={project} changed={changed} archived={idea.archived}/>}
   <nav aria-label="创意内容" className="page-choices">
    <button aria-pressed={tab==='note'} onClick={()=>select('note')}><PenLine size={16}/>创意页</button>
+   {allowAgent&&<button aria-pressed={tab==='agent'} onClick={()=>switchAgent(idea.archived?'report':'chat')}><Orbit size={16}/>项目 Agent</button>}
    <button aria-pressed={tab==='tasks'} onClick={()=>{focusOn(undefined);select('tasks')}}><ListChecks size={16}/>共创清单{idea.tasks?.total?' · '+idea.tasks.total:''}</button>
     <button aria-pressed={tab==='readme'} onClick={()=>select('readme')}><BookOpen size={16}/>项目 README</button>
     <button aria-pressed={tab==='development'} onClick={()=>select('development')}><GitBranch size={16}/>开发进展</button>
    <button aria-pressed={tab==='journal'} onClick={()=>select('journal')}><NotebookPen size={16}/>开发日志{project?.drafts?' · '+project.drafts:''}</button>
   </nav>
-  {tab==='tasks'&&<Tasks focus={focus} idea={idea} refresh={refresh} mine={location.hash.endsWith('/mine')}/>}
+  {allowAgent&&<ProjectAgent idea={idea} models={models} changed={()=>{refresh();changed()}}
+    view={idea.archived&&(view==='prompt'||view==='answer')?'closed':view} switchView={switchAgent}
+    visit={(destination,id)=>{focusOn(id);select(destination,'closed')}}/>}
+  {tab==='tasks'&&<Tasks focus={focus} idea={idea} refresh={refresh} mine={location.hash.replace(/\/(chat|reply)$/,'').endsWith('/mine')}/>}
   {tab==='note'&&!!idea.tasks?.total&&<button type="button" className="work-brief" onClick={()=>select('tasks')}>
    <ListChecks size={17}/>已验收 {idea.tasks.done} / {idea.tasks.total}
    <progress value={idea.tasks.done} max={idea.tasks.total}/><span>{idea.tasks.mine?'我的待办 '+idea.tasks.mine:'查看清单'}</span><ArrowUpRight size={15}/>
   </button>}
   {tab==='journal'&&<Journal ideas={[idea]} scope={idea} changed={changed}/>}
   {tab==='note'&&<div className="idea-body">
+   {allowAgent&&idea.agentHint&&<button className="dev-brief pa-hint" onClick={()=>select('agent')}>
+    <Orbit size={17}/><b>Agent 建议</b><span>{idea.agentHint}</span><ArrowUpRight size={15}/>
+   </button>}
    <div className="note-block">
     <div className="doc-tools"><strong>{hasText?'创意正文':'创意手记'}</strong>
      {idea.access!=='viewer'&&!idea.archived&&<button className="il-link" onClick={write}><PenLine size={14}/>{hasText?'编辑创意页':'撰写创意页'}</button>}

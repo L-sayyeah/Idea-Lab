@@ -8,7 +8,8 @@
 .sync-state:before{content:"";width:6px;height:6px;background:currentColor;box-shadow:0 0 10px #2c8b6000;border-radius:50%}
 .sync-row .muted{color:#946125}
 .sync-panel .gh-alert{padding:3px 0 8px}
-.page-choices{gap:clamp(14px,3.6vw,38px);border-bottom:1px solid var(--rule);margin:14px 0 18px}
+.page-choices{gap:clamp(14px,3.6vw,38px);border-bottom:1px solid var(--rule);margin:14px 0 18px;overflow-x:auto;scrollbar-width:thin}
+.page-choices button{flex:none}
 .il .page-choices button{height:50px;border-bottom:2px solid transparent;font-size:14px;color:var(--low)}
 .il .page-choices button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
 .idea-body{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
@@ -25,6 +26,9 @@
 .dev-brief span{flex:1 1 auto;color:var(--ink);min-width:0}
 .dev-brief b{flex:none;font-size:13px}
 .il .dev-brief:hover{border-color:#aaa99e}
+.il .dev-brief.pa-hint{background:linear-gradient(104deg,#e7f5f0,#f5f8f7);border-color:#cfe4dc;color:#136653}
+.il .dev-brief.pa-hint:hover{border-color:#77ad98}
+.pa-hint span{overflow-wrap:anywhere}
 .repo-doc .doc-tools{padding-bottom:10px;margin-bottom:18px;border-bottom:1px solid var(--rule)}
 .excerpt .doc-body{max-height:195px;overflow:hidden;mask-image:linear-gradient(#000 80%,transparent)}
 .lab-doc{min-width:0;overflow-wrap:anywhere;color:#383936;font-size:15px;line-height:1.9}
@@ -76,3 +80,7 @@
  .il .lab-doc{font-size:14px}
 }
 @media(max-width:400px){.page-choices svg{display:none}.sync-row a{flex-basis:63%}}
+@media(max-width:740px){
+ .page-choices:has(button:nth-child(6)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+ .il .page-choices:has(button:nth-child(6)) button{height:42px;font-size:13px}
+}

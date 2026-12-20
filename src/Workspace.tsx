@@ -20,6 +20,8 @@ import {Team,Join} from './Team'
 import {UsersRound} from 'lucide-react'
 import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
+import {LibrarySpirit} from './AgentSpirit'
+import {AgentInbox} from './AgentInbox'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
 import type {Project} from './integration'
 import {projectLabel} from './automation'
@@ -183,7 +185,7 @@ function Details({ideas,idea,team,refresh,publicUrl,edit,update,busy,open,projec
       {owner&&!project&&!idea.archived&&<button className="il-btn" onClick={()=>open('link')}><Github size={16}/>关联 GitHub</button>}
       {owner&&!idea.archived && <button className="il-link il-ai" disabled={busy} onClick={() => edit('ai')}><Sparkles size={16}/>帮我整理</button>}
     </div>
-    <ProjectPages refresh={refresh} ideas={ideas} key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
+    <ProjectPages models={models} refresh={refresh} ideas={ideas} key={idea.id} idea={idea} project={project} changed={changed} write={()=>edit('notebook')}/>
     <section className="il-history" id="practice">
       <h2>实践记录 <span>{String(idea.experiments.length).padStart(2,'0')}</span></h2>
       {project&&!idea.archived&&<PracticeAssistant key={idea.id+'-'+project.feed.id} project={project}
@@ -209,7 +211,7 @@ function Details({ideas,idea,team,refresh,publicUrl,edit,update,busy,open,projec
 }
 
 function currentId() {
-  const route = window.location.hash.match(/^#idea\/(\d+)(?:\/mine)?$/)
+  const route = window.location.hash.match(/^#idea\/(\d+)(?:\/(?:mine|agent|journal|tasks|development|readme))?(?:\/(?:chat|skills|reply))?$/)
   return route ? Number(route[1]) : null
 }
 
@@ -298,13 +300,14 @@ export default function Workspace(props: Props) {
       setResume(old)
       open(old?'link':'import')
     }
-    function route() {
+    function route(event?:HashChangeEvent) {
       if(location.hash.startsWith('#join/'))present('join')
       setId(currentId())
       setJournal(location.hash==='#journal')
       if(location.hash==='#models')configure(true)
       if(location.hash==='#github')open('import')
-      window.scrollTo(0,0)
+      const previous=event&&new URL(event.oldURL).hash.match(/^#idea\/(\d+)/)
+      if(!previous||Number(previous[1])!==currentId())window.scrollTo(0,0)
     }
     route()
     layout(localStorage.getItem('idea-lab-layout-'+props.user.id)!=='list')
@@ -393,7 +396,7 @@ export default function Workspace(props: Props) {
   )
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
-  return <div className="il">
+  return <AgentInbox key={props.user.id}><div className="il">
     <Header {...props} journal={journal} models={()=>configure(true)} github={()=>open('import')}/>
     {error && <div className="il-wrap il-error" role="alert">
       <CloudOff size={18}/><span>{error}</span>
@@ -475,6 +478,7 @@ export default function Workspace(props: Props) {
           </div>}
         </section>
       </main>}
+    {ideas&&id===null&&<LibrarySpirit ideas={ideas}/>}
     {panel==='join'&&<Join close={closePanel} load={load}/>}
     {panel==='team'&&selected&&<Team key={selected.id} idea={selected} close={closePanel} load={load}/>}
     {flash && <div role="status" className="il-toast"><CircleCheck size={18}/>{flash}</div>}
@@ -493,5 +497,5 @@ export default function Workspace(props: Props) {
       {popup.kind === 'ai' && <Assistant {...editorProps} revision={modelRevision} configure={()=>configure(true)}/>}
     </>}
     {models&&<Models close={closeModels}/>}
-  </div>
+  </div></AgentInbox>
 }

@@ -9,6 +9,9 @@ import {practice,download} from './media.ts'
 import {modelRequest,preferences} from './ai.ts'
 import {initAutomation,manage,timeline} from './automation.ts'
 import {startCodeReview} from './codeReview.ts'
+import {initProjectAgents} from './agentSchema.ts'
+import {agentCommand,agentStatus,startProjectAgents,wakeQuestions} from './projectAgent.ts'
+import {agentNotices,changeQuestion} from './agentQuestions.ts'
 import {handleDraft} from './journal.ts'
 import {initDeliveries} from './deliverySchema.ts'
 import {deliver,historyOf,review,downloadDelivery} from './deliveries.ts'
@@ -240,6 +243,30 @@ async function serve(req:IncomingMessage,res:ServerResponse){
   if(!initial)ensure(sessions.get(key)===s&&s&&s.expires>Date.now(),'请先登录。',401)
   return data
  }
+ if(isGet&&path==='/api/agent-notices'){
+  ensure(user,'请先登录。',401)
+  return json(res,await agentNotices(user.id))
+ }
+ const question=path.match(/^\/api\/ideas\/([1-9]\d{0,9})\/project-agent\/question$/)
+ if(question){
+  ensure(user,'请先登录。',401)
+  ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
+  const data=await body()
+  await changeQuestion(user.id,Number(question[1]),data)
+  if(data.action==='submit')wakeQuestions()
+  ensure(sessions.has(key),'会话已更新。',401)
+  return json(res,{ok:true},data.action==='submit'?202:200)
+ }
+ const assistant=path.match(/^\/api\/ideas\/([1-9]\d{0,9})\/project-agent$/)
+ if(assistant){
+  ensure(user,'请先登录。',401)
+  const idea=Number(assistant[1])
+  if(isGet)return json(res,await agentStatus(user.id,idea))
+  ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
+  const result=await agentCommand(user.id,idea,await body())
+  ensure(sessions.has(key),'会话已更新。',401)
+  return json(res,result)
+ }
  const deliveries=path.match(/^\/api\/ideas\/(\d+)\/tasks\/(\d+)\/(deliveries|verdict)$/)
  if(deliveries){
   ensure(user,'请先登录。',401)
@@ -315,11 +342,13 @@ await initTasks()
 await initDeliveries()
 startMemberSync()
 await initAutomation()
+await initProjectAgents()
 await cleanupDeletedFiles()
 // Task reassignment, member revocation and cascades can all queue delivery files.
 setInterval(()=>void cleanupDeletedFiles(),60000).unref()
 startPracticeAgent()
 startCodeReview()
+startProjectAgents()
 schedule()
 await bootstrapSite()
 createServer((req,res)=>{serve(req,res).catch(err=>{
