@@ -1,5 +1,7 @@
 import {createHash} from 'node:crypto'
 import {pool,ensure} from './store.ts'
+import {isPageStyle,type PageStyle} from '../src/appearance.ts'
+
 export async function initPlatform(){
  await pool.query(`
  CREATE TABLE IF NOT EXISTS lab.account_policy(
@@ -7,6 +9,7 @@ export async function initPlatform(){
   disabled boolean NOT NULL DEFAULT false, publishing boolean NOT NULL DEFAULT false,
   last_login timestamptz, last_active timestamptz
  );
+ ALTER TABLE lab.account_policy ADD COLUMN IF NOT EXISTS page_style text NOT NULL DEFAULT 'studio';
  CREATE OR REPLACE FUNCTION lab.add_account_policy() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN
   INSERT INTO lab.account_policy(account,publishing) VALUES(NEW.id,NEW.role='owner') ON CONFLICT DO NOTHING;
@@ -16,10 +19,16 @@ export async function initPlatform(){
  INSERT INTO lab.account_policy(account,publishing) SELECT id,role='owner' FROM public.users ON CONFLICT DO NOTHING;
  `)
 }
-export async function policy(account:number){
- const row=(await pool.query('SELECT publishing,disabled FROM lab.account_policy WHERE account=$1',[account])).rows[0]
+export async function policy(account:number):Promise<{publishing:boolean;style:PageStyle}>{
+ const row=(await pool.query('SELECT publishing,disabled,page_style FROM lab.account_policy WHERE account=$1',[account])).rows[0]
  ensure(row&&!row.disabled,'账号已停用，请联系平台管理员。',403)
- return !!row.publishing
+ return {publishing:!!row.publishing,style:isPageStyle(row.page_style)?row.page_style:'studio'}
+}
+export async function saveAppearance(account:number,style:unknown){
+ ensure(isPageStyle(style),'请选择有效的页面风格。')
+ const changed=await pool.query('UPDATE lab.account_policy SET page_style=$2 WHERE account=$1 AND NOT disabled',[account,style])
+ ensure(changed.rowCount,'账号不可用。',403)
+ return style
 }
 export async function registration():Promise<string>{
  if(!(await pool.query("SELECT to_regclass('lab.platform_settings') AS settings")).rows[0].settings)return 'open'

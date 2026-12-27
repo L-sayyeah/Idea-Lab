@@ -38,7 +38,7 @@ export function DocumentImage({source,alt,title,width,href,linked}:Props){
  if(linked)return img
  return <>
   <button type="button" className="md-zoom" aria-label={'放大查看 '+label} onClick={()=>{expand(false);open(true)}}>{img}</button>
-  {zoom&&<dialog ref={dialog} className="md-viewer" aria-label={label} onCancel={e=>{e.preventDefault();open(false)}}
+  {zoom&&<dialog ref={dialog} className="md-viewer" aria-label={label} onCancel={e=>{e.preventDefault();e.stopPropagation();open(false)}}
     onClick={e=>{if(e.target===e.currentTarget)open(false)}}>
     <span className="md-viewer-bar">
      <span>{label}</span>

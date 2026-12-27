@@ -1,30 +1,69 @@
 'use client'
 
 import {useEffect,useRef,useState} from 'react'
-import {ArrowUpRight,BookOpenText,Check,CircleCheck,Eye,Link2,LoaderCircle,Pencil,Plus,Search,Trash2} from 'lucide-react'
+import {ArrowUpRight,BookOpenText,Check,ChevronDown,CircleCheck,Eye,Github,LockKeyhole,LoaderCircle,Pencil,Plus,Search,Trash2,UsersRound} from 'lucide-react'
 import {api} from './client'
 import {Markdown} from './Markdown'
+import {JournalInput,useJournalImages} from './JournalInput'
 import {Sheet,useTask} from './WorkspaceEditors'
 import {byDay,localMinute,toInstant} from './journalTime'
 import type {Daily} from './automation'
+import type {JournalCommits,JournalMember} from './integration'
 import type {Idea} from './types'
 import './journal.css'
 
-type Entry={automatic?:boolean;managed?:boolean;team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
-type Page={drafts:Daily[];entries:Entry[];more:boolean}
-type Context={ideas:Idea[];scope?:Idea;changed?:()=>void}
+type Entry={credits?:Record<string,string>;automatic?:boolean;managed?:boolean;team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
+type Page={drafts:Daily[];entries:Entry[];more:boolean;recent?:JournalCommits;privateSync?:string;members?:JournalMember[]}
+type Context={scope?:Idea;changed?:()=>void;synced?:string}
 type Action={draft?:Daily;entry?:Entry;remove?:boolean}
 const timeOf=(at:string)=>localMinute(new Date(at)).slice(11)
 const stamp=(at:string)=>localMinute(new Date(at)).replace('T',' ')
+function names(people:string[]){
+ return people.slice(0,3).join('、')+(people.length>3?' 等 '+people.length+' 人':'')
+}
+function Authors({credits}:{credits?:Record<string,string>}){
+ if(!credits)return null
+ return <small className="journal-credit">提交者 · {names([...new Set(Object.values(credits))])}</small>
+}
+function CurrentMembers({members}:{members:JournalMember[]}){
+ const [all,expand]=useState(false)
+ return <div className="journal-members">
+  <strong><UsersRound size={17}/>当前共创者</strong>
+  <ul>{members.slice(0,all?members.length:4).map((m,i)=><li key={i}>
+   {m.name}{m.owner&&<small>负责人</small>}
+   {m.login?<small>@{m.login}</small>:m.self?<a href="#join/">绑定 GitHub</a>:m.login===null?<small>未绑定</small>:null}
+  </li>)}</ul>
+  {members.length>4&&<button className="il-link" aria-expanded={all} onClick={()=>expand(!all)}>{all?'收起':'全部 '+members.length+' 人'}</button>}
+ </div>
+}
+function RecentCommits({recent:r}:{recent:JournalCommits}){
+ return <details className="journal-commits">
+  <summary>
+   <strong><Github size={17}/>GitHub 提交者</strong>
+   <span>{names(r.contributors)||'未关联 GitHub 账号'}</span>
+   <small>最近 {r.commits.length} 次提交 <ChevronDown size={15}/></small>
+  </summary>
+  <p>{r.repo} · {r.branch} · <time dateTime={r.at}>{r.stale?'上次同步':'已同步'} {stamp(r.at)}</time></p>
+  <ol>{r.commits.map(c=><li key={c.sha}>
+   <time dateTime={c.at} title={stamp(c.at)}>{stamp(c.at).slice(5)}</time>
+   <span>{c.credit}</span>
+   <a href={'https://github.com/'+r.repo+'/commit/'+c.sha} target="_blank" rel="noreferrer">
+    {c.title||c.sha.slice(0,8)} <ArrowUpRight size={13}/>
+   </a>
+  </li>)}</ol>
+ </details>
+}
 
-function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Action&{close:()=>void;done:(message:string)=>void}){
+function JournalEditor({scope,draft,entry,remove,close,done}:Context&Action&{close:()=>void;done:(message:string)=>void}){
  const task=useTask()
  const [at,setAt]=useState(()=>localMinute(draft?new Date(draft.at):entry?new Date(entry.at):new Date()))
- const [idea,associate]=useState(draft?.idea??entry?.idea??scope?.id??null)
+ const idea=scope?.id??null
+ const name=scope?'开发日志':'个人日志'
  const [share,setShare]=useState(!!entry?.team)
- const project=ideas.find(i=>i.id===idea)
- const team=!!project&&!draft&&(project.access==='editor'||share)
- const [body,write]=useState(draft?.body||entry?.body||'')
+ const team=!!scope&&!draft&&(scope.access==='editor'||share)
+ const initial=draft?.body||entry?.body||''
+ const [body,write]=useState(initial)
+ const images=useJournalImages(body)
  const [preview,show]=useState(false)
  function submit(){
   void task.run(async()=>{
@@ -36,12 +75,12 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
    if(!body.trim())throw new Error('请先写下日志内容。')
    const instant=toInstant(at,entry?.at??draft?.at)
    if(draft){
-    await api('/api/drafts',{action:'save',id:draft.id,token:draft.token,at:instant,body})
+    await api('/api/drafts',images.payload({action:'save',id:draft.id,token:draft.token,at:instant,body}))
     done('已保存开发日志')
     return
    }
-   await api('/api/journal'+(entry?'/'+entry.id:''),{body,at:instant,idea,team,version:entry?.version})
-   done('已保存到 '+stamp(instant))
+   await api('/api/journal'+(entry?'/'+entry.id:''),images.payload({body,at:instant,idea,team,version:entry?.version}))
+   done(name+'已保存 · '+stamp(instant))
   })
  }
  if(remove&&entry)return <Sheet compact title="删除这条日志？" close={close} busy={task.busy} error={task.error}
@@ -51,10 +90,10 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
   </>}>
   <div className="il-delete-copy">
    <p>{stamp(entry.at)}　{entry.author}</p><p className="journal-sample">{entry.body.slice(0,120)}{entry.body.length>120?'…':''}</p>
-   <strong>删除后无法恢复。</strong>关联的创意和实践记录会保留。
+   <strong>删除后无法恢复。</strong>{scope&&'关联的创意和实践记录会保留。'}
   </div>
  </Sheet>
- return <Sheet wide title={draft?'确认日志草稿':entry?'编辑开发日志':'写开发日志'} close={close} busy={task.busy} error={task.error} submit={submit}
+ return <Sheet wide title={draft?'确认开发日志草稿':(entry?'编辑':'写')+name} close={close} busy={task.busy} error={task.error} submit={submit} modified={body!==initial}
   footer={<>
    <button type="button" className="il-link" onClick={()=>show(!preview)} disabled={!body.trim()}><Eye size={16}/>{preview?'继续编辑':'预览'}</button>
    <button type="submit" className="il-btn il-primary" disabled={!body.trim()}><Check size={16}/>保存日志</button>
@@ -62,21 +101,17 @@ function JournalEditor({ideas,scope,draft,entry,remove,close,done}:Context&Actio
   {entry?.automatic&&<p className="il-hint">这是项目 Agent 生成的日志。手动保存后，助手不会再自动更新这篇内容。</p>}
   <div className="journal-fields">
    <label>日志时间<input type="datetime-local" required value={at} min="0001-01-01T00:00" max="9999-12-31T23:59" onChange={e=>setAt(e.target.value)}/></label>
-   {draft||scope?<label>关联创意<input readOnly value={draft?.title||scope?.title}/></label>:
-    <label>关联创意<select value={idea??''} onChange={e=>{associate(Number(e.target.value)||null);setShare(false)}}>
-     <option value="">不关联创意</option>
-     {ideas.filter(i=>i.access!=='viewer').map(i=><option key={i.id} value={i.id}>{i.title}{i.archived?'（已归档）':''}</option>)}
-    </select></label>}
+   {scope?<label>所属项目<input readOnly value={scope.title}/></label>:
+    <span className="journal-private"><LockKeyhole size={14}/>仅自己可见</span>}
   </div>
-  {!draft&&project&&<label>可见范围<select value={team?'team':'self'} disabled={project.access==='editor'} onChange={e=>setShare(e.target.value==='team')}>
+  {!draft&&scope&&<label>可见范围<select value={team?'team':'self'} disabled={scope.access==='editor'} onChange={e=>setShare(e.target.value==='team')}>
    <option value="self">仅自己</option><option value="team">项目成员可见</option>
   </select></label>}
-  {preview?<div className="journal-body journal-preview"><Markdown text={body}/></div>:
-   <label>日志内容<textarea autoFocus required rows={9} maxLength={12000} value={body}
-    onChange={e=>write(e.target.value)} onKeyDown={e=>{
-     if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}
-    }} placeholder="今天解决了什么问题？试过哪些方法？下次会怎么做？"/></label>}
-  <p className="il-hint">支持 Markdown。{team?'当前与后续项目成员均可查看。':'仅自己可见。'}时间按本机时区显示。</p>
+  {!preview&&<Authors credits={draft?.credits||entry?.credits}/>}
+  {preview?<div className="journal-body journal-preview"><Markdown journal text={body} images={images.previews} credits={draft?.credits||entry?.credits}/></div>:
+   <JournalInput body={body} write={write} images={images} warn={task.setError}
+    placeholder={scope?'今天推进了什么？有哪些验证结果和下一步计划？':'今天学到了什么？记录一次排查、一个好用的方法，或给未来自己的提醒。'}/>}
+  <p className="il-hint">{scope&&(team?'当前与后续项目成员均可查看图文。':'图文仅自己可见。')}时间按本机时区显示。</p>
  </Sheet>
 }
 
@@ -102,8 +137,8 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
  return <li className="journal-card">
   <header>
    <time dateTime={e.at} title={stamp(e.at)}>{timeOf(e.at)}</time>
-   <span className="journal-author">{e.automatic?'项目 Agent · ':''}{e.author} · {e.team?'项目共享':'仅自己'}</span>
-   <ReleaseLabels body={e.body}/>
+   {scoped&&<span className="journal-author">{e.automatic?'项目 Agent · ':''}{e.author} · {e.team?'项目共享':'仅自己'}</span>}
+   {scoped&&<ReleaseLabels body={e.body}/>}
    {e.version>1&&<small>{e.managed?'已自动补充':e.automatic?'已手动编辑 · 停止补写':'已编辑'}</small>}
    <div className="journal-actions">
     {e.editable&&<button className="il-icon" aria-label="编辑日志" title="编辑日志" onClick={()=>edit({entry:e})}><Pencil size={15}/></button>}
@@ -111,16 +146,15 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
    </div>
   </header>
   <div className={'journal-body'+(long&&!expanded?' journal-folded':'')} inert={long&&!expanded||undefined}>
-   <Markdown text={e.body}/>
+   <Markdown journal text={e.body} credits={e.credits}/>
   </div>
-  {(long||(!scoped&&e.idea))&&<footer>
-   {!scoped&&e.idea&&<a href={'#idea/'+e.idea}><Link2 size={14}/><span>{e.title}</span><ArrowUpRight size={13}/></a>}
-   {long&&<button className="il-link" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起':'展开全文'}</button>}
+  {long&&<footer>
+   <button className="il-link" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起':'展开全文'}</button>
   </footer>}
  </li>
 }
 
-export function Journal({ideas,scope,changed}:Context){
+export function Journal({scope,changed,synced}:Context){
  const [page,setPage]=useState<Page>()
  const [query,search]=useState('')
  const [counter,refresh]=useState(0)
@@ -129,16 +163,36 @@ export function Journal({ideas,scope,changed}:Context){
  const [error,warn]=useState('')
  const [flash,notify]=useState('')
  const request=useRef(0)
+ const lastSync=useRef(synced)
+ const [personal,setPersonal]=useState<{key:string;recent:JournalCommits}>()
+ const key=scope?.access==='editor'&&page?.privateSync?scope.id+'/'+page.privateSync:''
+ const verified=key&&personal?.key===key?personal.recent:undefined
+ const recent=page?.recent||verified
+ const entries=verified?page?.entries.map(entry=>{
+  const credits=verified.commits.flatMap(c=>{
+   const url='https://github.com/'+verified.repo+'/commit/'+c.sha
+   return entry.body.includes(url)?[[url,c.credit]]:[]
+  })
+  return credits.length?{...entry,credits:Object.fromEntries(credits)}:entry
+ }):page?.entries
+ useEffect(()=>{
+  if(!key||!scope){setPersonal(undefined);return}
+  let live=true
+  api<{recent?:JournalCommits}>('/api/ideas/'+scope.id+'/member-progress?page=1')
+   .then(r=>{if(live)setPersonal(r.recent?{key,recent:r.recent}:undefined)})
+   .catch(()=>{if(live)setPersonal(undefined)})
+  return ()=>{live=false}
+ },[key,scope?.id])
  const term=query.trim()
+ const feed=scope?'/api/journal?idea='+scope.id:'/api/journal?scope=personal'
  async function read(after?:Entry){
   const seq=++request.current
   const params=new URLSearchParams({q:term})
-  if(scope)params.set('idea',String(scope.id))
   if(after){params.set('before',after.at);params.set('last',String(after.id))}
   loading(true);warn('')
   try{
-   const result=await api<Page>('/api/journal?'+params)
-   if(seq===request.current)setPage(prev=>after&&prev?{drafts:prev.drafts,entries:prev.entries.concat(result.entries),more:result.more}:result)
+   const result=await api<Page>(feed+'&'+params)
+   if(seq===request.current)setPage(prev=>after&&prev?{...prev,entries:prev.entries.concat(result.entries),more:result.more}:result)
   }catch(e){if(seq===request.current)warn(e instanceof Error?e.message:'日志加载失败。')}
   finally{if(seq===request.current)loading(false)}
  }
@@ -153,20 +207,21 @@ export function Journal({ideas,scope,changed}:Context){
   const update=()=>{
    if(document.hidden)return
    const seq=request.current
-   api<Page>('/api/journal'+(scope?'?idea='+scope.id:'')).then(r=>{
+   api<Page>(feed).then(r=>{
     if(live&&seq===request.current)setPage(prev=>{
      if(!prev||prev.entries.length<=20||!r.more)return r
      const edge=prev.entries.findIndex(e=>e.id===r.entries.at(-1)?.id)
      if(edge<0)return r
      const ids=new Set(r.entries.map(e=>e.id))
-     return {...prev,drafts:r.drafts,entries:[...r.entries,...prev.entries.slice(edge+1).filter(e=>!ids.has(e.id))]}
+     return {...prev,members:r.members,recent:r.recent,privateSync:r.privateSync,drafts:r.drafts,entries:[...r.entries,...prev.entries.slice(edge+1).filter(e=>!ids.has(e.id))]}
     })
    }).catch(()=>{})
   }
+  if(lastSync.current!==synced){lastSync.current=synced;update()}
   const timer=window.setInterval(update,30000)
   document.addEventListener('visibilitychange',update)
   return ()=>{live=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',update)}
- },[scope?.id,term,editor])
+ },[scope?.id,term,editor,synced])
  useEffect(()=>{
   if(!flash)return
   const timer=window.setTimeout(()=>notify(''),2600)
@@ -184,36 +239,40 @@ export function Journal({ideas,scope,changed}:Context){
    done('已忽略草稿')
   }catch(e){warn(e instanceof Error?e.message:'请刷新后重试。')}
  }
- return <section className={'journal'+(scope?' journal-scoped':'')} aria-label="开发日志">
+ return <section className={'journal'+(scope?' journal-scoped':'')} aria-label={scope?'开发日志':'个人日志'}>
   <div className="studio-head">
-   {!scope?<div className="studio-heading"><h1>开发日志</h1></div>:<a className="il-link journal-all" href="#journal">全部日志 <ArrowUpRight size={14}/></a>}
+   {scope?<h2 className="journal-project">开发日志</h2>:
+    <div className="studio-heading journal-heading"><h1>个人日志</h1><span className="journal-private"><LockKeyhole size={14}/>仅自己可见</span></div>}
    <label className="il-search">
     <Search size={17}/><input type="search" aria-label="搜索日志" maxLength={120} value={query}
-     placeholder={scope?'搜索当前创意的日志':'搜索日志或创意'} onChange={e=>search(e.target.value)}/>
+     placeholder={scope?'搜索本项目的开发日志':'搜索个人日志'} onChange={e=>search(e.target.value)}/>
     {!query&&!scope&&<kbd>/</kbd>}
    </label>
    {scope?.access!=='viewer'&&<button className="il-btn il-primary journal-new" onClick={()=>edit({})}><Plus size={17}/>写日志</button>}
   </div>
   {error&&<p role="alert" className="il-error">{error} <button className="il-link" onClick={()=>void read(page?.entries.at(-1))}>重试</button></p>}
-  {!!page?.drafts.length&&<div className="journal-inbox">
+  {scope&&page?.members&&<CurrentMembers members={page.members}/>}
+  {scope&&recent&&<RecentCommits recent={recent}/>}
+  {scope&&!!page?.drafts.length&&<div className="journal-inbox">
    <strong>待确认草稿 · {page.drafts.length}</strong>
    {page.drafts.map(d=><div className="journal-incoming" key={d.id}>
-    <button className="il-link" onClick={()=>edit({draft:d})}><span>{d.day}　{d.title} <ReleaseLabels body={d.body}/></span><small>{d.body.split('\n\n')[1]} · 查看并编辑</small></button>
+    <button className="il-link" onClick={()=>edit({draft:d})}><span>{d.day}　{d.title} <ReleaseLabels body={d.body}/></span>
+     <Authors credits={d.credits}/><small>{d.body.split('\n\n')[1]} · 查看并编辑</small></button>
     <button className="il-link" onClick={()=>void ignore(d)}>忽略</button>
    </div>)}
   </div>}
   {page&&!page.entries.length&&!page.drafts.length&&<div className="journal-empty">
    {term?<><Search size={28}/><h2>没有找到相关日志</h2><button className="il-link" onClick={()=>search('')}>清除搜索</button></>:
-    <><BookOpenText size={32}/><h2>{scope?'为这个创意写下第一条日志':'写下第一条开发经验'}</h2>
-     <p>记录一次排查、一个技术取舍，或一句下次想提醒自己的话。</p>
+    <><BookOpenText size={32}/><h2>{scope?'这个项目还没有开发日志':'写下第一条开发经验'}</h2>
+     <p>{scope?'在这里回顾项目进展、实验结果和关键决策。':'记录一次排查、一个技术取舍，或一句下次想提醒自己的话。'}</p>
      {scope?.access!=='viewer'&&<button className="il-link" onClick={()=>edit({})}>开始记录 <ArrowUpRight size={15}/></button>}</>}
   </div>}
-  {page&&byDay(page.entries).map(([day,entries])=><section className="journal-day" key={day}>
+  {entries&&byDay(entries).map(([day,entries])=><section className="journal-day" key={day}>
    <Day day={day}/><ol>{entries.map(entry=><JournalCard key={entry.id} entry={entry} edit={edit} scoped={!!scope}/>)}</ol>
   </section>)}
   {busy?<div role="status" className="journal-loading"><LoaderCircle className="il-spin" size={18}/>读取日志…</div>:
    page?.more&&!error&&<button className="il-btn journal-more" onClick={()=>void read(page.entries.at(-1))}>更早的日志</button>}
-  {editor&&<JournalEditor {...editor} ideas={ideas} scope={scope} close={()=>{edit(undefined);if(editor.draft)refresh(n=>n+1)}} done={done}/>}
+  {editor&&<JournalEditor {...editor} scope={scope} close={()=>{edit(undefined);if(editor.draft)refresh(n=>n+1)}} done={done}/>}
   {flash&&<div className="il-toast" role="status"><CircleCheck size={17}/>{flash}</div>}
  </section>
 }

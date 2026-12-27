@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto'
 import {clean,ensure,Problem,ownIdea,addIdea,ideas} from './store.ts'
 import {pool} from './history.ts'
 import {onProjectChange} from './practiceAgent.ts'
+import {rememberCommits} from './journalContributors.ts'
 import {clearReadmeCache,currentDoc,serveReadmeImage} from './readmeImages.ts'
 import type {ServerResponse} from 'node:http'
 import type {Branch,Change,CodeInfo,Feed,Project,Readme,Repository,Page} from '../src/integration.ts'
@@ -82,9 +83,15 @@ type Cached=Project&{etags:Record<string,string>;feed:Feed&{reviews?:Review[];ac
 export function change(c:any):Change{
  const raw=String(c.commit.author?.name||'').trim()
  const author=c.author?.login?'@'+c.author.login:raw&&!raw.includes('@')?raw.slice(0,100):'作者未标注'
+ // Only GitHub's account objects have stable ids. The nested git author and
+ // committer are user-supplied text and must never establish a local identity.
+ const authorId=Number.isSafeInteger(c.author?.id)&&c.author.id>0?c.author.id:undefined
+ const other=c.committer
+ const committer=Number.isSafeInteger(other?.id)&&other.id>0&&other.id!==authorId&&other.login&&
+  other.login!=='web-flow'&&other.type!=='Bot'?{id:other.id,login:other.login}:undefined
  const releaseRefs=/^chore\(release\):/i.test(c.commit.message)?
   [...String(c.commit.message).matchAll(/^- ([a-f0-9]{8,40}) /gm)].map(m=>m[1]).slice(0,200):undefined
- return {sha:c.sha,author,releaseRefs,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
+ return {sha:c.sha,author,authorId,committer,releaseRefs,breaking:/^BREAKING[ -]CHANGE:\s*\S/im.test(c.commit.message),title:c.commit.message.split(/\r?\n/)[0].slice(0,180),at:c.commit.committer?.date||c.commit.author?.date}
 }
 async function readProject(a:Account|null,name:string,prior?:Cached){
  const oct=await client(a)
@@ -113,7 +120,7 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
  }
  const row=await get('metadata','',{},repoInfo,prior?.feed as Repository)
  if(prior)ensure(row.id===prior.feed.id,'原仓库已移动或替换，请核对后重新关联。',409)
- const activity=await get<Page<Change>>('activity-v2:'+row.branch,'/commits',{sha:row.branch,per_page:30},
+ const activity=await get<Page<Change>>('activity-v3:'+row.branch,'/commits',{sha:row.branch,per_page:30},
   (rows,more)=>({items:rows.map(change),more}),prior?.feed.activity||{items:[],more:false})
  const commits=activity.items.slice(0,8)
  const previousHead=prior?.feed.commits[0]?.sha
@@ -173,6 +180,10 @@ async function readProject(a:Account|null,name:string,prior?:Cached){
  const feed:Feed&{reviews:Review[];activity:Page<Change>}={...row,activity,...(window?{window}:{}),commits,milestone,release,pull,missing,code,reviews,branches,readme,intervalMinutes:a?.kind==='app'||a?.kind==='token'?5:15}
  return {feed,etags}
 }
+async function synced(id:number,feed:Feed){
+ await rememberCommits(id,feed).catch(()=>console.warn('Commit history deferred for idea',id))
+ await onProjectChange(id)
+}
 async function put(id:number,read:Awaited<ReturnType<typeof readProject>>,imported:boolean){
  await pool.query(`WITH linked AS (
   INSERT INTO lab.project (idea,feed,etags) VALUES($1,$2,$3)
@@ -180,9 +191,9 @@ async function put(id:number,read:Awaited<ReturnType<typeof readProject>>,import
  ) UPDATE lab.revisions r SET repo=l.feed->>'name',sha=l.feed#>>'{commits,0,sha}'
   FROM linked l WHERE $4 AND r.idea=l.idea AND r.repo IS NULL AND r.id=(SELECT min(id) FROM lab.revisions WHERE idea=$1)`,
   [id,read.feed,read.etags,imported])
- await onProjectChange(id)
+ await synced(id,read.feed)
 }
-async function refresh(account:number,id:number){
+export async function refresh(account:number,id:number){
  const state=stateFor(account)
  const {ongoing,epoch:revision}=state
  if(ongoing.has(id))return ongoing.get(id)
@@ -191,8 +202,9 @@ async function refresh(account:number,id:number){
   ensure(current,'请先关联仓库。',404)
   try{
    const data=await readProject(await getAccount(account),current.feed.name,current)
-   if(revision===state.epoch)await pool.query('UPDATE lab.project SET feed=$1,etags=$2,at=now(),error=NULL WHERE idea=$3 AND feed->>\'id\'=$4',[data.feed,data.etags,id,String(current.feed.id)])
-   if(revision===state.epoch)await onProjectChange(id)
+   if(revision!==state.epoch)return
+   const saved=await pool.query('UPDATE lab.project SET feed=$1,etags=$2,at=now(),error=NULL WHERE idea=$3 AND feed->>\'id\'=$4',[data.feed,data.etags,id,String(current.feed.id)])
+   if(saved.rowCount)await synced(id,data.feed)
   }catch(e){
    const fail=issue(state,e)
    if(revision===state.epoch)await pool.query('UPDATE lab.project SET error=$1 WHERE idea=$2',[fail.message,id])
@@ -223,7 +235,10 @@ export function schedule(){
   // Public links can exist without a saved credential.
   const result=await pool.query(`SELECT i.account_id,array_agg(p.idea ORDER BY p.at) AS ids
    FROM lab.project p JOIN public.ideas i ON i.id=p.idea
-   WHERE NOT i.archived AND (NOT (p.feed ? 'branches') OR
+   WHERE NOT i.archived
+    -- Older cached commits have no stable GitHub IDs. Refresh those feeds
+    -- once even if the branch has not moved. A successful sync replaces v2.
+    AND (NOT (p.feed ? 'branches') OR p.etags ? ('activity-v2:'||(p.feed->>'branch')) OR
     p.at<=now()-CASE WHEN p.feed->>'intervalMinutes'='5' THEN interval '5 minutes' ELSE interval '15 minutes' END)
    GROUP BY i.account_id`)
   await Promise.all(result.rows.map(row=>check(row.account_id,row.ids)))

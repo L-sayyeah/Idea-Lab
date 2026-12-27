@@ -10,7 +10,7 @@ export interface Manager {
  model?:string; review?:{sha:string;summary:string;next:string;stats:string;model:string}
  reviewError?:string; queued?:string
 }
-export interface Daily {id:number;token:string;idea:number;title:string;body:string;at:string;day:string}
+export interface Daily {id:number;token:string;idea:number;title:string;body:string;at:string;day:string;credits?:Record<string,string>}
 export const modes={local:'本地自动',github:'跟随 GitHub',manual:'手动管理'}
 export const levels={patch:'修订',minor:'功能',major:'大版本'}
 export function bump(base:string,level:Level){

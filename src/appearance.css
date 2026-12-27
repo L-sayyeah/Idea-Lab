@@ -1,0 +1,89 @@
+/* The style belongs to the signed-in reader. Public work snapshots keep their colors. */
+.studio-views { display:flex; align-items:center; gap:16px; flex:none }
+.il .style-trigger { font-size:13px; color:var(--low) }
+.il .il-filters { min-width:0; overflow-x:auto; scrollbar-width:thin }
+.il .il-filters button { flex:none }
+.il .il-nav .il-filters button[aria-pressed=true]::after { bottom:0 }
+.style-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:4px }
+.il .style-options button {
+  display:grid; grid-template-columns:minmax(0,1fr); padding:5px; gap:0;
+  border:1px solid var(--rule); border-radius:13px; font-size:14px;
+}
+.il .style-options button[aria-pressed=true] { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink) }
+.il .style-options button:hover { border-color:var(--accent) }
+.style-name { display:flex; align-items:center; justify-content:space-between; padding:9px 9px 5px; font-weight:550 }
+.style-sample {
+  background:var(--base); color:var(--ink); border-radius:8px; display:flex;
+  align-items:center; gap:10%; padding:8%; box-shadow:inset 0 0 0 1px #1619190b;
+}
+.style-sample img { width:58%; aspect-ratio:1.5; object-fit:cover; border-radius:var(--curve,7px) }
+.style-sample span { flex:1; display:grid; gap:6px; text-align:left }
+.style-sample b { font:600 clamp(16px,5vw,24px)/1 var(--display,"Segoe UI",sans-serif); letter-spacing:-.04em }
+.style-sample i { height:3px; border-radius:2px; background:var(--accent); width:95% }
+.style-sample i:last-child { width:60%; opacity:.4 }
+
+/* Palette and type specimen share their values with the actual page. */
+.il [data-sample="studio"] { --ink:#20211f; --base:#fbf6ed; --accent:#b63b15; --curve:7px; --display:"Segoe UI",sans-serif }
+.il[data-style="mono"],.il [data-sample="mono"] {
+  --base:#fff; --ink:#111; --accent:#111; --low:#585858; --rule:#d6d6d6; --wash:#f3f3f3;
+  --solid:#151515; --curve:4px; --display:"Segoe UI","Microsoft YaHei",sans-serif;
+}
+.il[data-style="forest"],.il [data-sample="forest"] {
+  --base:#f2f7f2; --ink:#173e35; --accent:#116750; --low:#516d60; --rule:#d3e2d8; --wash:#e1eee6;
+  --solid:#205d4c; --curve:16px; --display:Georgia,"Songti SC","SimSun",serif;
+}
+.il[data-style="blue"],.il [data-sample="blue"] {
+  --base:#f1f6ff; --ink:#172b52; --accent:#215cb9; --low:#536887; --rule:#d1deef; --wash:#e3ecfa;
+  --solid:#2356ad; --curve:8px; --display:Consolas,"Microsoft YaHei",monospace;
+}
+.il[data-style]:not([data-style="studio"]) :is(.studio-heading h1,.il-overview h1,.journal-project,.il-desc strong,.journal-date b) {
+  font-family:var(--display); letter-spacing:0;
+}
+.il[data-style]:not([data-style="studio"]) :is(.il-line img,.il-detailart,.journal-card,.journal-commits,.journal-inbox,.note-block,.repo-doc,.doc-empty,.gh-area) { border-radius:var(--curve) }
+.il[data-style]:not([data-style="studio"]) :is(.il-btn,.il-search,.il-menu,.models,.il-sheet) { border-color:var(--rule) }
+.il[data-style]:not([data-style="studio"]) :is(.il-btn.il-primary,.il-account span) { background:var(--solid); border-color:var(--solid); color:white }
+.il[data-style]:not([data-style="studio"]) .il-btn.il-primary:hover:not(:disabled) { background:var(--ink); border-color:var(--ink) }
+.il[data-style]:not([data-style="studio"]) :is(.il-stage,.il-tags,.il-copy,.studio-grid .il-line time,.studio-grid .il-desc>span,.gh-mini,.il-nav .style-trigger,.team-join,.journal-private) { color:var(--low) }
+.il[data-style]:not([data-style="studio"]) :is(.lab-version,.il-tags span,.sync-panel,.switch-layout,.il-menu button:hover) { background:var(--wash); color:var(--accent); border-color:var(--rule); box-shadow:none }
+.il[data-style]:not([data-style="studio"]) .page-choices button[aria-pressed=true] { border-color:var(--accent) }
+.il[data-style]:not([data-style="studio"]) .il-nav .il-filters button[aria-pressed=true]::after,
+.il[data-style]:not([data-style="studio"]) .il-stage.active::before { background:var(--accent) }
+.il[data-style]:not([data-style="studio"]) .journal-day:first-of-type .journal-card:first-child:before { background:var(--accent); box-shadow:0 0 0 5px var(--wash) }
+.il[data-style]:not([data-style="studio"]) :is(.il-capture,.il-search):focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--wash) }
+.il[data-style="blue"] .il-head { background:white }
+.il[data-style="blue"] .il-line img { box-shadow:0 4px 14px #153e7a12 }
+.il[data-style="forest"] .il-btn { border-radius:22px }
+.il[data-style="forest"] .il-stage.verified:before { background:var(--accent) }
+.il[data-style="mono"] :is(.il-btn,.il-search,.switch-layout,.il-tags span) { border-radius:4px }
+.il[data-style="mono"] .il-stage.pending:before { background:white; border:1px solid #666 }
+.il[data-style="mono"] .il-stage.verified:before { background:#111; transform:rotate(45deg); border-radius:1px }
+.il[data-style="mono"] .il-line .il-stage.active:before { background:#777 }
+/* Keep the floating assistant anchored to the viewport. Filter its siblings
+   separately, and leave image selection and public previews in full color. */
+.il [data-sample="mono"] img,
+.il[data-style="mono"] > :is(.il-head,.studio-library,.journal-page,.il-error,.il-toast),
+.il[data-style="mono"] .il-detail > :not(.project-pages),
+.il[data-style="mono"] .project-pages > :not(:has(.sp-home)),
+.il[data-style="mono"] .sp-home,
+.il[data-style="mono"] dialog:not(:has(.style-options,.cover-choices,.il-coverpicker,.il-preview,.history-cover)),
+body:has(.il[data-style="mono"]) .gate-dialog { filter:grayscale(1) }
+@media(max-width:940px) {
+  .il .style-trigger span { display:none }
+  .il .style-trigger { width:34px; min-height:36px }
+  .studio-views { gap:5px }
+}
+@media(max-width:510px) {
+  .il .il-nav .il-filters { mask-image:linear-gradient(to right,#000 calc(100% - 14px),transparent) }
+  .il .il-nav .il-filters button:last-child { margin-right:14px }
+  .style-options { gap:9px; padding:2px }
+  .style-sample { padding:7%; gap:8% }
+  .style-sample img { aspect-ratio:1.12 }
+  .style-name { padding:8px 4px 3px }
+  .il .il-nav { gap:6px }
+}
+@media(max-width:374px) {
+  .il .studio-library .studio-heading small { display:none }
+  .il .studio-library .studio-heading h1 { font-size:27px }
+  .il .studio-library .studio-head { column-gap:8px }
+  .il .studio-library .add-idea { padding-inline:9px }
+}

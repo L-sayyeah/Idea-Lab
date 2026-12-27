@@ -8,9 +8,10 @@ import type {Root,Element,RootContent} from 'hast'
 const parser=unified().use(remarkParse).use(remarkGfm)
 // The tree is data only. React reconstructs allowed elements and properties.
 // Never serialize raw nodes back to the DOM.
-export function markdownTree(text:string):Root{
+export function markdownTree(text:string,options?:{sourcePositions:boolean}):Root{
  const tree=toHast(parser.parse(text),{allowDangerousHtml:true,footnoteLabel:'注释'})
- return raw(tree) as Root
+ // The raw HTML pass drops offsets needed to edit the original Markdown.
+ return options?.sourcePositions?tree as Root:raw(tree) as Root
 }
 export function plainText(node:RootContent|Root):string{
  return node.type==='text'?node.value:'children' in node?node.children.map(plainText).join(''):''

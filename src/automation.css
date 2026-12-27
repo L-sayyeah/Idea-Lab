@@ -11,7 +11,7 @@
 .auto-history a{display:block;padding:3px 0}
 .auto-history code{color:#9c3718;margin-right:6px}
 .auto-insight{padding:10px 15px;border-left:2px solid #d88b63;background:#fbf8f4;margin:14px 0}
-.il .journal-incoming .il-link:first-child{display:grid;gap:2px;justify-items:start;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere}
+.il .journal-incoming .il-link:first-child{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;justify-items:start;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere}
 .il .related-list{display:flex;gap:6px 18px;align-items:center;flex-wrap:wrap;font-size:14px;margin:18px 0;color:#656661}
 .il .related-list a{color:var(--accent)}
 @media(max-width:600px){

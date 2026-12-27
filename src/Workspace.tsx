@@ -5,7 +5,7 @@ import type { FormEvent } from 'react'
 import {
   Archive, ArchiveRestore, ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, CircleCheck,
   CloudOff, Download, ExternalLink, FileText, FlaskConical, LoaderCircle, LockKeyhole,
-  LogOut, Orbit, PenLine, Pencil, Plus, Search, Settings, Sparkles, X
+  LogOut, Orbit, Palette, PenLine, Pencil, Plus, Search, Settings, Sparkles, X
 } from 'lucide-react'
 import { api } from './client'
 import type { Asset, Idea, User } from './types'
@@ -14,6 +14,9 @@ import './workspace.css'
 import {Github,History,LayoutGrid,List,SlidersHorizontal,Trash2} from 'lucide-react'
 import Models from './ModelPanel'
 import {coverPath} from './art'
+import {CoverPicker,randomCover,withCover,type CoverChoice} from './CoverPicker'
+import {AppearancePicker} from './AppearancePicker'
+import {styles,type PageStyle} from './appearance'
 import './studio.css'
 import {GitHubPanel,HistoryPanel} from './GitHub'
 import {Team,Join} from './Team'
@@ -26,6 +29,7 @@ import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
 import type {Project} from './integration'
 import {projectLabel} from './automation'
 import {codeSummary,readableTitle} from './codeVersions'
+import './appearance.css'
 
 type Props = {version: string; user: User; publicUrl: string; onSettings: () => void; onLogout: () => void}
 type Filter = Idea['stage'] | 'all' | 'archive' | 'mine' | 'joined' | 'tasks'
@@ -59,7 +63,7 @@ function Stage({idea}: {idea: Idea}) {
   </span>
 }
 
-function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal}: Props&{journal:boolean;models:()=>void;github:()=>void}) {
+function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal,appearance}: Props&{journal:boolean;models:()=>void;github:()=>void;appearance:()=>void}) {
   const [menu,setMenu] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -87,7 +91,7 @@ function Header({user,version,publicUrl,onLogout,onSettings,models,github,journa
         <span className="il-wordmark">Idea Lab<small className="lab-version">v{version}</small></span>
       </a>
       <a href="#library" className="studio-section" aria-current={journal?undefined:'page'}>创意库</a>
-      <a href="#journal" className="journal-link" aria-current={journal?'page':undefined} aria-label="开发日志"><span>开发</span>日志</a>
+      <a href="#journal" className="journal-link" aria-current={journal?'page':undefined}>个人日志</a>
       {publicUrl&&<a className="il-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer">
         作品集 <ArrowUpRight size={17}/>
       </a>}
@@ -103,6 +107,7 @@ function Header({user,version,publicUrl,onLogout,onSettings,models,github,journa
         </button>
         {menu && <div className="il-menu" id="il-user-menu">
           <div className="il-person"><strong>{user.name} · 个人空间</strong><small>{user.email}</small></div>
+          <button onClick={() => {setMenu(false);appearance()}}><Palette size={16}/>页面风格</button>
           <button onClick={() => {setMenu(false);models()}}><SlidersHorizontal size={16}/>模型配置</button>
           <button onClick={() => { setMenu(false); onSettings() }}><Settings size={16}/>账号设置</button>
           <button onClick={() => { setMenu(false); onLogout() }}><LogOut size={16}/>退出登录</button>
@@ -226,8 +231,12 @@ export default function Workspace(props: Props) {
     void api<{pending:unknown[]}>('/api/team').then(x=>count(x.pending.length)).catch(()=>{})
   }
   const [grid,layout]=useState(true)
+  const [style,setStyle]=useState<PageStyle>(props.user.style??'studio')
+  const [preview,previewStyle]=useState<PageStyle|null>(null)
+  const [cover,setCover]=useState<CoverChoice|null>(null)
   const quick=useRef<HTMLDialogElement>(null)
   function quickAdd(){
+    setCover(randomCover())
     quick.current?.showModal()
     input.current?.focus()
   }
@@ -247,6 +256,8 @@ export default function Workspace(props: Props) {
   }
   function closeIntegration(){
     open(null)
+    refreshProjects()
+    void api<{pending:unknown[]}>('/api/team').then(x=>count(x.pending.length)).catch(()=>{})
     const previous=resume
     setResume(null)
     sessionStorage.removeItem('lab-link-idea-'+props.user.id)
@@ -384,7 +395,7 @@ export default function Workspace(props: Props) {
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!capture.trim()) { input.current?.focus(); return }
-    void save('/api/ideas',{description: capture.trim()},'创意已记下')
+    if (cover!==null) void save('/api/ideas',withCover({description:capture.trim()},cover),'创意已记下')
   }
 
   const selected = ideas?.find(x => x.id === id)
@@ -396,15 +407,15 @@ export default function Workspace(props: Props) {
   )
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
-  return <AgentInbox key={props.user.id}><div className="il">
-    <Header {...props} journal={journal} models={()=>configure(true)} github={()=>open('import')}/>
+  return <AgentInbox key={props.user.id}><div className="il" data-style={preview??style}>
+    <Header {...props} journal={journal} models={()=>configure(true)} github={()=>open('import')} appearance={()=>previewStyle(style)}/>
     {error && <div className="il-wrap il-error" role="alert">
       <CloudOff size={18}/><span>{error}</span>
       {ideas === null ? <button className="il-link" onClick={load}>重试</button> :
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
     {ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
-      journal ? <main className="il-wrap journal-page"><Journal ideas={ideas} changed={refreshProjects}/></main> :
+      journal ? <main className="il-wrap journal-page"><Journal/></main> :
       id !== null ? (selected ?
         <Details refresh={load} team={()=>present("team")} ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
           models={()=>configure(true)} saved={received}
@@ -420,9 +431,10 @@ export default function Workspace(props: Props) {
             {!query&&<kbd>/</kbd>}
           </label>
           <button className="il-btn il-primary add-idea" onClick={quickAdd} title="新建创意 (N)"><Plus size={17}/>新建创意</button>
-          <dialog className="quick-note" ref={quick} aria-label="新建创意" onCancel={e=>{if(busy)e.preventDefault()}}>
+          <dialog className="quick-note" ref={quick} aria-label="新建创意" onClose={()=>{if(!quick.current?.open)setCover(null)}} onCancel={e=>{if(busy)e.preventDefault()}}>
             <header><h2>新建创意</h2><button className="il-icon" disabled={busy} onClick={()=>quick.current?.close()} aria-label="关闭"><X size={18}/></button></header>
-            <form className="il-capture" onSubmit={submit}>
+            <form onSubmit={submit}>
+             <div className="il-capture">
               <PenLine size={18}/>
               <input value={capture} onChange={e => setCapture(e.target.value)} ref={input}
                 placeholder="记下此刻的想法…" aria-label="一句话记录创意" required
@@ -430,6 +442,8 @@ export default function Workspace(props: Props) {
               <button type="submit" className="il-btn il-primary" disabled={busy}>
                 {busy ? <LoaderCircle className="il-spin" size={18}/> : <Plus size={18}/>}记下
               </button>
+             </div>
+             {cover!==null&&<CoverPicker value={cover} change={setCover} disabled={busy}/>}
             </form>
             {error&&<p role="alert">{error}</p>}
           </dialog>
@@ -442,10 +456,14 @@ export default function Workspace(props: Props) {
                   {value === 'archive' && <Archive size={15}/>}{name}
                 </button>)}
             </div>
-            <div className="switch-layout">
+            <div className="studio-views">
+             <button className="il-link style-trigger" title={'页面风格 · '+styles[style].name} aria-label="页面风格"
+               onClick={()=>previewStyle(style)}><Palette size={17}/><span>页面风格</span></button>
+             <div className="switch-layout">
              {[true,false].map(show=><button key={String(show)} aria-label={show?'画廊视图':'列表视图'} title={show?'画廊视图':'列表视图'}
               aria-pressed={grid===show} onClick={()=>{layout(show);localStorage.setItem('idea-lab-layout-'+props.user.id,show?'grid':'list')}}>
               {show?<LayoutGrid size={16}/>:<List size={18}/>}</button>)}
+             </div>
             </div>
           </div>
           {list.length > 0 ? <ul className={'il-list '+(grid?'studio-grid':'studio-rows')}>
@@ -479,6 +497,8 @@ export default function Workspace(props: Props) {
         </section>
       </main>}
     {ideas&&id===null&&<LibrarySpirit ideas={ideas}/>}
+    {preview!==null&&<AppearancePicker value={preview} preview={previewStyle} close={()=>previewStyle(null)}
+      saved={value=>{setStyle(value);previewStyle(null);setFlash('已切换为'+styles[value].name+'风格')}}/>}
     {panel==='join'&&<Join close={closePanel} load={load}/>}
     {panel==='team'&&selected&&<Team key={selected.id} idea={selected} close={closePanel} load={load}/>}
     {flash && <div role="status" className="il-toast"><CircleCheck size={18}/>{flash}</div>}

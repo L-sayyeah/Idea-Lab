@@ -1,4 +1,6 @@
 import {clean,ensure,pool,projectAccess} from './store.ts'
+import {saveWithImages} from './journalImages.ts'
+import {journalContributors,journalMembers,privateJournalSync} from './journalContributors.ts'
 import type {User} from '../src/types.ts'
 
 // A journal entry belongs to its author. Deleting a project only unlinks it.
@@ -14,6 +16,12 @@ export async function initJournal(){
   );
   CREATE INDEX IF NOT EXISTS journal_recent ON lab.journal(happened_at DESC,id DESC);
   CREATE INDEX IF NOT EXISTS journal_idea ON lab.journal(idea,happened_at DESC,id DESC);
+  CREATE TABLE IF NOT EXISTS lab.journal_images(
+   token text PRIMARY KEY CHECK(token ~ '^[a-f0-9]{32}$'),
+   entry integer NOT NULL REFERENCES lab.journal(id) ON DELETE CASCADE,
+   image bytea NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS journal_images_entry ON lab.journal_images(entry);
  `)
 }
 
@@ -29,6 +37,10 @@ function instant(value:unknown){
 export async function journal(user:User,params:URLSearchParams){
  const idea=params.has('idea')?Number(params.get('idea')):null
  ensure(idea===null||validId(idea),'创意编号无效。')
+ // Keep the original unfiltered feed for older clients. Both workspace
+ // views request an explicit scope, including on search and pagination.
+ const personal=params.get('scope')==='personal'
+ ensure(!params.has('scope')||personal&&idea===null&&params.getAll('scope').length===1,'日志范围无效。')
  const q=clean(params.get('q'),120).toLowerCase()
  const before=params.get('before')
  const cursor=before===null?null:instant(before)
@@ -42,19 +54,25 @@ export async function journal(user:User,params:URLSearchParams){
   FROM lab.journal j JOIN public.users u ON u.id=j.author LEFT JOIN public.ideas i ON i.id=coalesce(j.team_idea,j.idea)
     AND (i.account_id=$1 OR EXISTS(SELECT 1 FROM lab.idea_members m WHERE m.idea=i.id AND m.account=$1))
   WHERE (j.author=$1 OR (j.team_idea IS NOT NULL AND i.id IS NOT NULL)) AND ($2::integer IS NULL OR i.id=$2)
-   AND ($3::text='' OR strpos(lower(concat_ws(' ',j.body,u.name,i.title)),$3)>0)
+   AND (NOT $6::boolean OR (j.author=$1 AND j.idea IS NULL AND j.team_idea IS NULL))
+   AND ($3::text='' OR strpos(lower(CASE WHEN $6 THEN j.body ELSE concat_ws(' ',j.body,u.name,i.title) END),$3)>0)
    AND ($4::timestamptz IS NULL OR (j.happened_at,j.id)<($4,$5::integer))
   ORDER BY j.happened_at DESC,j.id DESC LIMIT 21
- `,[user.id,idea,q,cursor,last])
- const drafts=cursor||q?[]:(await pool.query(`SELECT d.id,d.token,d.idea,d.at,d.day,d.body,i.title
+ `,[user.id,idea,q,cursor,last,personal])
+ const drafts=personal||cursor||q?[]:(await pool.query(`SELECT d.id,d.token,d.idea,d.at,d.day,d.body,i.title
   FROM lab.daily_drafts d JOIN public.ideas i ON i.id=d.idea JOIN lab.project p ON p.idea=i.id
   WHERE i.account_id=$1 AND ($2::integer IS NULL OR i.id=$2) AND d.repo_id::text=p.feed->>'id'
    AND NOT EXISTS(SELECT 1 FROM lab.agent_days ad WHERE ad.idea=i.id AND ad.day=d.day)
   ORDER BY d.at DESC,d.id DESC LIMIT 20`,[user.id,idea])).rows
- return {drafts,entries:result.rows.slice(0,20),more:result.rows.length>20}
+ const entries=result.rows.slice(0,20)
+ const recent=idea?await journalContributors(user.id,idea,entries,drafts):undefined
+ const members=idea&&!cursor&&!q?await journalMembers(user.id,idea):[]
+ const privateSync=idea&&!recent&&members.some(m=>m.self&&!m.owner)?await privateJournalSync(user.id,idea):undefined
+ return {drafts,entries,more:result.rows.length>20,...(recent&&!cursor&&!q?{recent}:{}),
+  ...(members.length?{members}:{}),...(privateSync?{privateSync}:{})}
 }
 
-interface Input {team?:boolean;at?:unknown;body?:unknown;idea?:unknown;version?:unknown;confirmId?:unknown}
+interface Input {team?:boolean;at?:unknown;body?:unknown;idea?:unknown;version?:unknown;confirmId?:unknown;images?:File[]}
 export async function writeJournal(user:User,id:number|null,remove:boolean,data:Input){
  if(id!==null){
   ensure(validId(id),'日志编号无效。')
@@ -79,12 +97,17 @@ export async function writeJournal(user:User,id:number|null,remove:boolean,data:
   const row=await pool.query('SELECT id FROM public.ideas WHERE id=$1 AND account_id=$2',[idea,user.id])
   ensure(row.rowCount,'关联的创意已不存在，请重新选择。',409)
  }
- const result=id===null?
-  await pool.query('INSERT INTO lab.journal(author,idea,happened_at,body,team_idea) VALUES($1,$2,$3,$4,$5) RETURNING id',[user.id,data.team?null:idea,at,body,data.team?idea:null]):
-  await pool.query(`UPDATE lab.journal SET idea=$2,team_idea=$7,happened_at=$3,body=$4,version=version+1
-    WHERE id=$1 AND author=$5 AND version=$6 RETURNING id`,[id,data.team?null:idea,at,body,user.id,data.version,data.team?idea:null])
- ensure(result.rowCount,'日志已更改，请刷新后再试。',409)
- return {id:result.rows[0].id}
+ const saved=await saveWithImages(body,data.images,async c=>{
+  const result=id===null?
+   await c.query('INSERT INTO lab.journal(author,idea,happened_at,body,team_idea) VALUES($1,$2,$3,$4,$5) RETURNING id',[user.id,data.team?null:idea,at,body,data.team?idea:null]):
+   await c.query(`UPDATE lab.journal SET idea=$2,team_idea=$7,happened_at=$3,body=$4,version=version+1
+     WHERE id=$1 AND author=$5 AND version=$6
+      AND coalesce(idea,team_idea) IS NOT DISTINCT FROM coalesce($2::integer,$7::integer)
+     RETURNING id`,[id,data.team?null:idea,at,body,user.id,data.version,data.team?idea:null])
+  ensure(result.rowCount,'日志已更改，请刷新后再试。',409)
+  return result.rows[0].id
+ })
+ return {id:saved}
 }
 
 // Claim a draft and persist the edited journal in one statement. Neither a
@@ -92,13 +115,22 @@ export async function writeJournal(user:User,id:number|null,remove:boolean,data:
 export async function handleDraft(account:number,data:Record<string,unknown>){
  const {id,action,token}=data
  ensure(validId(id)&&typeof token==='string'&&(action==='save'||action==='ignore'),'草稿操作无效。')
- const save=action==='save'
- const values=[account,id,token,...(save?[instant(data.at),clean(data.body,12000,true)]:[])]
- const result=await pool.query(`WITH claimed AS (
+ const claim=`WITH claimed AS (
   DELETE FROM lab.daily_drafts d USING public.ideas i,lab.project p WHERE d.id=$2 AND d.token=$3
    AND i.id=d.idea AND i.account_id=$1 AND p.idea=i.id AND d.repo_id::text=p.feed->>'id'
    RETURNING d.idea
- ) `+(save?'INSERT INTO lab.journal(author,idea,happened_at,body) SELECT $1,idea,$4,$5 FROM claimed RETURNING id':'SELECT idea FROM claimed'),values)
- ensure(result.rowCount,'草稿已更新或处理，请重新打开。',409)
+ ) `
+ const stale='草稿已更新或处理，请重新打开。'
+ if(action==='ignore'){
+  const result=await pool.query(claim+'SELECT idea FROM claimed',[account,id,token])
+  ensure(result.rowCount,stale,409)
+ }else{
+  const body=clean(data.body,12000,true),at=instant(data.at)
+  await saveWithImages(body,data.images,async c=>{
+   const result=await c.query(claim+'INSERT INTO lab.journal(author,idea,happened_at,body) SELECT $1,idea,$4,$5 FROM claimed RETURNING id',[account,id,token,at,body])
+   ensure(result.rowCount,stale,409)
+   return result.rows[0].id
+  })
+ }
  return {ok:true}
 }

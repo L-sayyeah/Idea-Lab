@@ -1,6 +1,7 @@
 import pg from 'pg'
 import {randomUUID} from 'node:crypto'
 import type {User,Idea,Asset} from '../src/types.ts'
+import {presetLimit} from '../src/art.ts'
 import type {Payload, Field} from 'payload'
 export const pool = new pg.Pool({connectionString:process.env.DATABASE_URL,max:5})
 export class Problem extends Error {
@@ -30,7 +31,7 @@ export function tags(v:unknown){
  ensure(Array.isArray(v)&&v.length<=12,'最多添加 12 个标签。')
  return [...new Set(v.map(t=>clean(t,24)).filter(Boolean))]
 }
-export function avatar(v:unknown){ensure(Number.isInteger(v)&&Number(v)>=0&&Number(v)<=5,'请选择封面。');return Number(v)}
+export function avatar(v:unknown){ensure(Number.isInteger(v)&&Number(v)>=0&&Number(v)<presetLimit,'请选择封面。');return Number(v)}
 const field=(name:string,type='text'):Field=>({name,type} as Field)
 export let db:Payload
 export async function connect(){
@@ -127,13 +128,25 @@ export async function ideas(account:number,id?:number):Promise<Idea[]>{
  return rows.map(r=>({agentHint:byId.get(r.id).hint||undefined,tasks:byId.get(r.id).tasks,access:byId.get(r.id).access||"owner",members:byId.get(r.id).members,id:r.id,title:r.title,description:r.description,notebook:r.notebook||'',tags:r.tags||[],stage:r.stage,art:r.art,archived:!!r.archived,createdAt:r.createdAt,updatedAt:r.updatedAt,experiments:logs.get(r.id)||[],showcase:r.accountId===account&&r.shared?{...r.shared,live:!!r.snapshot,publishedAt:r.snapshot?.publishedAt||null}:null}))
 }
 export const update=(row:any,data:any)=>db.update({collection:'ideas',id:row.id,data:{...data,updatedAt:new Date().toISOString()}})
-export async function addIdea(account:number,data:any){
+export async function addIdea(account:number,data:any,cover?:Buffer){
  recordId(account)
  const description=clean(data.description,10000,true)
  const title=clean(data.title,100)||Array.from(description.split(/\r?\n/)[0]).slice(0,48).join('')
- return await db.create({collection:'ideas',data:{accountId:account,description,title,tags:tags(data.tags||[]),stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
+ const labels=tags(data.tags||[])
+ if(cover){
+  // Allocate the cover key in the idea write. The revision trigger sees the
+  // final art value once, and both records commit or roll back together.
+  const created=await pool.query(`WITH saved AS (
+    INSERT INTO public.ideas(account_id,title,description,tags,stage,archived,art,created_at,updated_at)
+    VALUES($1,$2,$3,$4::jsonb,'pending',false,-nextval('lab.idea_covers_id_seq'),now(),now())
+    RETURNING id,art
+   ) INSERT INTO lab.idea_covers(id,idea,image) SELECT -art,id,$5 FROM saved RETURNING idea AS id`,
+   [account,title,description,JSON.stringify(labels),cover])
+  return created.rows[0]
+ }
+ return await db.create({collection:'ideas',data:{accountId:account,description,title,tags:labels,stage:'pending',archived:false,art:avatar(data.art??Math.floor(Math.random()*6))}})
 }
-export async function edit(row:any,data:any,actor:number){
+export async function edit(row:any,data:any,actor:number,cover?:Buffer){
  if(actor!==row.accountId)ensure(Object.keys(data).every(k=>k==='notebook'||k==='expectedNotebook')&&'notebook' in data,'仅负责人能更改项目设置。',403)
  const patch:Record<string,unknown>={}
  if('stage' in data){ensure(['pending','active','verified'].includes(data.stage),'创意阶段无效。');patch.stage=data.stage}
@@ -147,7 +160,23 @@ export async function edit(row:any,data:any,actor:number){
   patch.notebook=data.notebook
  }
  if('archived' in data){ensure(typeof data.archived==='boolean','归档状态无效。');patch.archived=data.archived}
- if('art' in data)patch.art=avatar(data.art)
+ if(cover){
+  const saved=await pool.query(`WITH changed AS (
+    UPDATE public.ideas SET title=coalesce($3,title),description=coalesce($4,description),stage=coalesce($5,stage),
+     tags=coalesce($6::jsonb,tags),art=-nextval('lab.idea_covers_id_seq'),updated_at=clock_timestamp()
+    WHERE id=$1 AND account_id=$2 RETURNING id,art
+   ) INSERT INTO lab.idea_covers(id,idea,image) SELECT -art,id,$7 FROM changed`,
+   [row.id,actor,patch.title,patch.description,patch.stage,JSON.stringify(patch.tags),cover])
+  ensure(saved.rowCount,'记录不存在。',404)
+  return
+ }
+ if('art' in data){
+  if(Number.isInteger(data.art)&&data.art<0){
+   recordId(-data.art)
+   ensure((await pool.query('SELECT 1 FROM lab.idea_covers WHERE idea=$1 AND id=$2',[row.id,-data.art])).rowCount,'请选择本创意的封面。')
+   patch.art=data.art
+  }else patch.art=avatar(data.art)
+ }
  if('notebook' in patch){
   const c=await pool.connect()
   try{

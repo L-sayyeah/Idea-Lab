@@ -58,13 +58,3 @@ export async function repositoryInventory(account:number,idea:number,f:RepoFeed,
  ensure(current.rowCount,'仓库已更新，请重试。',409)
  return info
 }
-export async function rememberCommits(idea:number,f:RepoFeed){
- const commits=[...new Map([...(f.window||[]),...(f.activity?.items||[]),...f.commits].map(x=>[x.sha,x])).values()]
-  .filter(c=>/^[a-f0-9]{40}$/.test(c.sha)&&Number.isFinite(Date.parse(c.at)))
- if(!commits.length)return
- await pool.query(`INSERT INTO lab.agent_commits(idea,repo_id,sha,at,info)
-  SELECT p.idea,$2::bigint,x->>'sha',(x->>'at')::timestamptz,x
-  FROM lab.project p CROSS JOIN jsonb_array_elements($3::jsonb) x
-  WHERE p.idea=$1 AND p.feed->>'id'=$2::bigint::text AND p.feed->>'private'=$4
-  ON CONFLICT DO NOTHING`,[idea,f.id,JSON.stringify(commits.map(({sha,at,title})=>({sha,at,title}))),String(f.private)])
-}

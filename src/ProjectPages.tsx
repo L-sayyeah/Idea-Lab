@@ -154,7 +154,7 @@ export function ProjectPages({ideas,idea,project,write,changed,refresh,models}:{
    <ListChecks size={17}/>已验收 {idea.tasks.done} / {idea.tasks.total}
    <progress value={idea.tasks.done} max={idea.tasks.total}/><span>{idea.tasks.mine?'我的待办 '+idea.tasks.mine:'查看清单'}</span><ArrowUpRight size={15}/>
   </button>}
-  {tab==='journal'&&<Journal ideas={[idea]} scope={idea} changed={changed}/>}
+  {tab==='journal'&&<Journal scope={idea} changed={changed} synced={project?.at}/>}
   {tab==='note'&&<div className="idea-body">
    {allowAgent&&idea.agentHint&&<button className="dev-brief pa-hint" onClick={()=>select('agent')}>
     <Orbit size={17}/><b>Agent 建议</b><span>{idea.agentHint}</span><ArrowUpRight size={15}/>

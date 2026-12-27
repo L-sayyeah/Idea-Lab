@@ -4,6 +4,8 @@ import {labelCommits} from '../src/commitVersions.ts'
 import type {Change as Commit} from '../src/integration.ts'
 import {policyFor} from './deliverySchema.ts'
 import {getAccount} from './githubAccounts.ts'
+import {memberCredits} from './journalContributors.ts'
+import {journalExcerpt} from './journalExcerpt.ts'
 
 export async function initTasks(){
  await pool.query(`
@@ -56,7 +58,7 @@ export async function taskList(account:number,idea:number){
   FROM lab.idea_tasks t JOIN public.users u ON t.author=u.id LEFT JOIN public.users a ON t.assignee=a.id
   LEFT JOIN lab.journal j ON j.id=t.journal AND j.team_idea=t.idea
   WHERE t.idea=$1 ORDER BY t.number DESC`,[idea,account])).rows
- const notes=(await pool.query(`SELECT id,left(body,110) AS text FROM lab.journal
+ const notes=(await pool.query(`SELECT id,${journalExcerpt(110)} AS text FROM lab.journal j
    WHERE team_idea=$1 ORDER BY happened_at DESC,id DESC`,[idea])).rows
  const linked=!!(await pool.query('SELECT 1 FROM lab.project WHERE idea=$1',[idea])).rowCount
  return {tasks,people,notes,access,me:account,linked}
@@ -159,10 +161,11 @@ export async function memberProgress(account:number,idea:number,page=1){
    WHERE p.idea=$1 AND p.feed->>'id'=$2::bigint::text AND ($4::boolean=false OR p.feed->>'private'='false')`,
    [idea,id,commits.map(c=>c.sha),!!synced])
   ensure(info,'仓库关联已变化，请刷新。',409)
+  const recent=!synced&&page===1&&access==='editor'?await memberCredits(idea,name,branch,commits):undefined
   ensure((await projectAccess(account,idea)).access!=='viewer','权限已变化。',403)
   const state=info.state
   const pending=state?.pendingRemote?.version||(state?.pending?.length?'major':'')
-  return {id,name,branch,synced,more,version:state?.version,pending,mode:state?.mode,
+  return {id,name,branch,synced,more,recent,version:state?.version,pending,mode:state?.mode,
    tags:info.tags||[],commits:labelCommits(commits,info.tags||[],info.history||[],state,info.recent||[])}
  }
  if(page===1&&source.shared){

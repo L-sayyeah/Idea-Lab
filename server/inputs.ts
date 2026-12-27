@@ -1,11 +1,12 @@
 import {ensure,Problem} from './store.ts'
+import {imageBatchLimit,imageCountLimit,imageSizeLimit} from '../src/journalImages.ts'
 
 // Only transport fields explicitly used by the endpoint reach application code.
 // Actor, ownership, role, file paths, snapshots and sync state never come from clients.
 const fields:Record<string,string>={
  '/api/password/code':'email','/api/password/reset':'email code password',
  '/api/setup':'email password name samples','/api/register/code':'email invite','/api/register':'name email password code invite','/api/login':'email password','/api/logout':'',
- '/api/logout-others':'','/api/password':'current password','/api/examples':'',
+ '/api/logout-others':'','/api/password':'current password','/api/examples':'','/api/appearance':'style',
  '/api/ideas':'title description tags art','/api/ideas/:id':'title description tags art stage archived notebook expectedNotebook',
  '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
  '/api/ideas/:id/showcase':'action title intro body cover demo source',
@@ -76,4 +77,38 @@ export function readJson(input:Buffer){
   const raw=new TextDecoder('utf-8',{fatal:true}).decode(input)
   return JSON.parse(raw)
  }catch{throw new Problem('无法读取请求内容。')}
+}
+
+export function readIdeaForm(path:string,form:FormData){
+ const data=form.get('data'),cover=form.get('cover')
+ ensure([...form].length===2&&typeof data==='string'&&cover instanceof File,'请提交一份创意内容和一张封面。')
+ ensure(Buffer.byteLength(data)<=512*1024,'创意内容过大。',413)
+ const info=readJson(Buffer.from(data))
+ ensure(plain(info)&&Object.keys(info).every(k=>['title','description','tags','stage'].includes(k)),'封面表单包含不支持的字段。')
+ if(Object.keys(info).length)validateBody(path,info)
+ return {...info,cover}
+}
+
+export function readJournalForm(path:string,form:FormData){
+ let data:string|undefined,total=0
+ const images:File[]=[]
+ for(const [key,value] of form){
+  if(key==='data'){
+   ensure(data===undefined&&typeof value==='string','请只提交一份日志内容。')
+   data=value
+   continue
+  }
+  ensure(key==='images'&&value instanceof File&&/^[a-f0-9]{32}$/.test(value.name),'日志图片格式不正确。')
+  ensure(!images.some(f=>f.name===value.name),'请勿重复上传同一张图片。')
+  ensure(images.length<imageCountLimit,'每条日志最多插入 6 张图片。')
+  ensure(value.size>0&&value.size<=imageSizeLimit,'图片不能为空，每张不能超过 10 MB。')
+  total+=value.size
+  ensure(total<=imageBatchLimit,'一次上传的图片总大小不能超过 24 MB。')
+  images.push(value)
+ }
+ ensure(data!==undefined&&Buffer.byteLength(data)<=512*1024,'日志表单缺少内容或内容过长。')
+ const info=readJson(Buffer.from(data))
+ validateBody(path,info)
+ ensure(path!=='/api/drafts'||info.action==='save','只有保存草稿时才能添加图片。')
+ return {...info,images}
 }

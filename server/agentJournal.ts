@@ -1,5 +1,6 @@
 import {pool} from './store.ts'
 import {dayAt,hash,mask,short} from './agentContext.ts'
+import {journalExcerpt} from './journalExcerpt.ts'
 import {advice} from '../src/automation.ts'
 import type {RepoFeed} from './agentRepository.ts'
 import type {Change} from '../src/integration.ts'
@@ -32,7 +33,7 @@ export async function dailyText({idea,account,day,team,feed:f,report,warning}:Da
  const experiments=(await pool.query(`SELECT left(e.method,180) AS method,left(e.result,140) AS result FROM public.experiments e
    LEFT JOIN lab.team_practices t ON t.experiment=e.id WHERE e.idea_id=$1 AND e.created_at>=$2 AND e.created_at<$3
    AND (NOT $4::boolean OR t.shared) ORDER BY e.id DESC LIMIT 15`,[...params,team])).rows
- const journals=(await pool.query(`SELECT left(j.body,180) AS body FROM lab.journal j
+ const journals=(await pool.query(`SELECT ${journalExcerpt(180)} AS body FROM lab.journal j
    WHERE (j.team_idea=$1 OR (NOT $4::boolean AND j.author=$5 AND j.idea=$1)) AND j.happened_at>=$2 AND j.happened_at<$3
    AND NOT EXISTS(SELECT 1 FROM lab.agent_days d WHERE d.entry=j.id)
    ORDER BY j.happened_at DESC,j.id DESC LIMIT 8`,[...params,team,account])).rows

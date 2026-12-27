@@ -2,9 +2,20 @@ import {writeFile,readFile,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {basename} from 'node:path'
 import sharp from 'sharp'
-import {clean,link,safeAsset,ensure,db,pool,ownAsset,update} from './store.ts'
+import {clean,link,safeAsset,ensure,db,pool,ownAsset,update,Problem} from './store.ts'
 import type {ServerResponse} from 'node:http'
 const formats:Record<string,string>={jpeg:'image/jpeg',png:'image/png',webp:'image/webp'}
+
+// Accept the decoded format only. Orientation is applied before resizing and
+// only the re-encoded pixels are stored, without camera or location metadata.
+export async function encodeWebP(file:File,width:number,height:number){
+ const image=sharp(Buffer.from(await file.arrayBuffer()),{limitInputPixels:64000000})
+ const meta=await image.metadata().catch(()=>null)
+ ensure(meta?.format&&Object.hasOwn(formats,meta.format),'请使用有效的 JPEG、PNG 或 WebP 图片，最多 6400 万像素。')
+ return image.rotate().resize({width,height,fit:'inside',withoutEnlargement:true})
+  .webp({quality:87}).toBuffer().catch(()=>{throw new Problem('无法读取图片，请换一张重试。')})
+}
+
 export async function practice(row:any,form:FormData,author:number){
  const shared=form.get('team')==='true'
  ensure(author===row.accountId||shared,'共创实践需要选择项目可见。',403)

@@ -1,5 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {docLink,fileURL,imageSources,markdownTree,repoImage,safeURL} from '../src/markdownTree.ts'
+import {journalImagePath,journalImageTokens,journalImageRefs,journalImageToken} from '../src/journalImages.ts'
 
 const repo={name:'sample/ideas',path:'docs/zh/README.md',branch:'main',head:'a'.repeat(40)}
 const images=imageSources(markdownTree([
@@ -34,3 +35,13 @@ assert.equal(docLink('/docs/',repo),'https://github.com/sample/ideas/tree/main/d
 assert.equal(docLink('javascript:alert(1)',repo),undefined)
 assert.equal(safeURL('https://a:b@private.invalid'),undefined)
 console.log('通过 · Markdown 与 HTML 图片、引用式图片、仓库路径和链接边界')
+
+const key='abcd0123'.repeat(4),local=journalImagePath(key)
+const inline='![构图]('+local+')',reference='![缩略图][图一]'
+const log=['📷 记录',inline,reference,'[图一]: '+local,'~~~md\n'+inline+'\n~~~','[普通链接]('+local+')'].join('\n\n')
+assert.deepEqual(journalImageTokens(log),[key])
+assert.deepEqual(journalImageRefs(log).map(ref=>log.slice(ref.start,ref.end)),[inline,reference])
+assert.deepEqual(journalImageTokens('<img src="'+local+'">'),[key])
+assert.deepEqual(journalImageTokens(['[链接]('+local+')','~~~md\n'+inline+'\n~~~','<script>'+inline+'</script>'].join('\n\n')),[])
+for(const url of [local+'?x',local.slice(0,-1),local+'0','https://example.com'+local])assert.equal(journalImageToken(url),undefined)
+console.log('通过 · 日志图片去重、源码定位、普通链接和代码块隔离')

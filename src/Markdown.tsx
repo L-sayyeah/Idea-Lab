@@ -5,10 +5,11 @@ import type {Root,RootContent} from 'hast'
 import GithubSlugger from 'github-slugger'
 import {docLink,markdownTree,plainText,safeURL,type RepoLocation} from './markdownTree'
 import {DocumentImage} from './DocumentImage'
+import {journalImageToken} from './journalImages'
 import {CodeBlock} from './CodeBlock'
 import './markdown.css'
 
-interface Props {text:string;repo?:RepoLocation;images?:Record<string,string>;excerpt?:boolean}
+interface Props {text:string;repo?:RepoLocation;images?:Record<string,string>;excerpt?:boolean;credits?:Record<string,string>;journal?:boolean}
 const formatting=new Set(['p','strong','em','b','i','del','s','ins','sub','sup','mark','blockquote','code','kbd','br','hr','ul','ol','li','details','summary','figure','figcaption','thead','tbody','tfoot','tr','td','th','div','span','section','dl','dt','dd','abbr'])
 const skip=new Set(['script','style','iframe','frame','embed','object','noscript','template','svg','math','textarea','title','button','select','audio','video','canvas','form'])
 function jump(event:MouseEvent<HTMLAnchorElement>,anchor:string){
@@ -20,7 +21,7 @@ function jump(event:MouseEvent<HTMLAnchorElement>,anchor:string){
  target.scrollIntoView({block:'start'})
  target.focus({preventScroll:true})
 }
-function render({text,repo,images,excerpt}:Props){
+function render({text,repo,images,excerpt,credits,journal}:Props){
  const root=markdownTree(text)
  const slugger=new GithubSlugger()
  function view(n:Root|RootContent,depth:number,insideLink=false):ReactNode{
@@ -46,7 +47,9 @@ function render({text,repo,images,excerpt}:Props){
     return <a href={p.href} title={title} data-anchor={anchor} onClick={e=>jump(e,hash)}>{children(true)}</a>
    }
    const url=docLink(p.href,repo)
-   return url?<a href={url} title={title} target="_blank" rel="noopener noreferrer">{children(true)}</a>:children()
+   const credit=url&&credits?.[url]
+   return url?<><a href={url} title={title} target="_blank" rel="noopener noreferrer">{children(true)}</a>
+    {credit&&<span className="journal-credit"> · {credit}</span>}</>:children()
   }
   if(tag==='img'){
    const src=typeof p.src==='string'?p.src.trim():''
@@ -55,7 +58,7 @@ function render({text,repo,images,excerpt}:Props){
    const href=docLink(src,repo)
    const web=safeURL(src)
    const path=images&&Object.hasOwn(images,src)?images[src]:undefined
-   const local=!repo&&/^\/api\/assets\/[1-9]\d*$/.test(src)
+   const local=!repo&&(/^\/api\/assets\/[1-9]\d*$/.test(src)||journal&&journalImageToken(src))
    const source=path||(local?src:web?.protocol==='https:'?web.href:undefined)
    const size=String(p.width||'')
    const width=/^\d{1,4}$/.test(size)?size+'px':/^\d{1,3}%$/.test(size)?size:undefined
@@ -84,9 +87,9 @@ function render({text,repo,images,excerpt}:Props){
  return view(root,0)
 }
 
-export function Markdown({text,repo,images,excerpt}:Props){
+export function Markdown({text,repo,images,excerpt,credits,journal}:Props){
  const content=useMemo(()=>{
-  try{return render({text,repo,images,excerpt})}catch{return <pre>{text}</pre>}
- },[text,repo?.branch,repo?.name,repo?.path,images,excerpt])
+  try{return render({text,repo,images,excerpt,credits,journal})}catch{return <pre>{text}</pre>}
+ },[text,repo?.branch,repo?.name,repo?.path,images,excerpt,credits,journal])
  return <article className="lab-doc">{content}</article>
 }

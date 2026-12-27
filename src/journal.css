@@ -4,8 +4,44 @@
 .il .il-wrap.journal-page{max-width:990px}
 .il .journal .studio-head{padding-bottom:30px;gap:14px}
 .il .journal-scoped .studio-head{padding:0 0 22px}
-.il .journal-all{margin-right:auto}
+.il .journal-project{margin-right:auto;font-size:20px;font-weight:600}
+.il .journal-private{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:400;color:#656860;white-space:nowrap}
+.il .journal-fields .journal-private{align-self:end;min-height:42px}
 .il .journal .journal-new{min-height:42px;padding-inline:18px}
+.journal-members,.journal-members strong,.il .journal-members ul,.journal-members li{display:flex;align-items:center;gap:7px}
+.il .journal-members{margin:0 0 14px;gap:10px 20px;font-size:14px}
+.journal-members strong{white-space:nowrap}
+.journal-members strong svg{color:var(--accent)}
+.il .journal-members ul{flex:1;flex-wrap:wrap;gap:6px 20px;min-width:0}
+.journal-members li{flex-wrap:wrap;gap:4px 6px}
+.journal-members small{font-size:13px;color:var(--low)}
+.il .journal-members a,.il .journal-members button{color:var(--accent);font-size:13px}
+.journal-members a:hover{text-decoration:underline}
+.il .journal-commits{margin:0 0 18px;padding:0 20px;background:var(--shade);border:1px solid var(--rule);border-radius:14px;font-size:14px}
+.journal-commits summary{display:flex;gap:8px 20px;align-items:center;cursor:pointer;padding:16px 0;list-style:none}
+.journal-commits summary::-webkit-details-marker{display:none}
+.journal-commits summary :is(strong,small){display:flex;align-items:center;gap:7px;white-space:nowrap}
+.journal-commits summary small{margin-left:auto;font-size:13px;color:var(--low)}
+.journal-commits summary strong svg,.journal-commits summary:hover small{color:var(--accent)}
+.journal-commits[open] summary small svg{transform:rotate(180deg)}
+.il .journal-commits p{margin:-4px 0 12px;font-size:13px;color:var(--low)}
+.il .journal-commits p time{display:inline-block}
+.journal-commits ol{max-height:330px;overflow:auto}
+.il .journal-commits li{display:grid;align-items:baseline;grid-template-columns:7em minmax(0,1fr) minmax(0,2fr);gap:4px 16px;border-top:1px solid var(--rule);padding:10px 0}
+.journal-commits time,.il .journal-credit{font-size:13px;color:var(--low);font-variant-numeric:tabular-nums}
+.il .journal-body .journal-credit{display:inline-block;max-width:100%;vertical-align:baseline}
+.journal-commits a svg{display:inline;vertical-align:middle;color:var(--low)}
+.il .journal-incoming button.il-link:first-child{white-space:normal}
+@media(max-width:720px){
+ .il .journal-members{flex-wrap:wrap;gap:6px}
+ .il .journal-members ul{order:2;flex-basis:100%;gap:6px 15px;font-size:13px}
+ .il .journal-members button{margin-left:auto;min-height:28px}
+ .il .journal-commits{padding:0 15px}
+ .journal-commits summary{flex-wrap:wrap;gap:7px;padding:13px 0}
+ .journal-commits summary span{order:1;flex-basis:100%;font-size:13px}
+ .il .journal-commits li{grid-template-columns:7em minmax(0,1fr);column-gap:8px}
+ .journal-commits li a{grid-column:1/-1}
+}
 .journal-empty,.journal-loading{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--low);font-size:14px;text-align:center}
 .journal-loading{min-height:96px}
 .il .journal-empty{border:1px dashed #dcdcd6;border-radius:16px;padding:clamp(48px,9vw,100px) 24px;background:#ffffff82;flex-direction:column}
@@ -23,7 +59,7 @@
 .il .journal-card{background:white;border:1px solid var(--rule);border-radius:14px;padding:12px 23px 20px;min-width:0;position:relative;box-shadow:0 2px 5px #23232103}
 .journal-card:before{content:'';position:absolute;top:24px;left:-30px;width:9px;height:9px;background:#b9bbb2;border-radius:50%;box-shadow:0 0 0 5px var(--base)}
 .journal-day:first-of-type .journal-card:first-child:before{background:#eb5427;box-shadow:0 0 0 5px #fbeae4}
-.journal-card>header,.journal-actions,.journal-card>footer,.journal-card>footer a{display:flex;align-items:center;gap:12px}
+.journal-card>header,.journal-actions,.journal-card>footer{display:flex;align-items:center;gap:12px}
 .journal-card>header{color:var(--low);font-size:13px;margin-bottom:9px;min-height:32px}
 .journal-card header time{font:600 15px/1.3 Consolas,monospace;color:#30322e;font-variant-numeric:tabular-nums}
 .journal-author{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -37,9 +73,6 @@
 .il .journal-body .lab-doc h2{font-size:20px}
 .il .journal-body .lab-doc h3{font-size:18px;border:none;padding-bottom:0}
 .il .journal-card>footer{font-size:13px;margin-top:16px}
-.il .journal-card>footer a{border-radius:6px;max-width:80%;color:#5f6159;padding:4px 9px;gap:5px;background:#f5f5f1}
-.il .journal-card>footer a:hover{background:#fdf1eb;color:var(--accent)}
-.journal-card>footer a span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .journal-card>footer .il-link{margin-left:auto}
 .journal-folded{max-height:210px;overflow:hidden;mask-image:linear-gradient(#000 70%,transparent)}
 .il .journal .journal-more{display:flex;margin:12px auto}
@@ -62,14 +95,15 @@
  .journal-day>ol:before,.journal-card:before{display:none}
  .il .journal-card{padding:9px 16px 16px}
  .il .journal-card>header{gap:8px}
- .il .journal-card>footer a{max-width:70%}
+ .il .journal-heading{flex-direction:column;align-items:flex-start;gap:4px}
  .il .page-choices:has(button:nth-child(4)){gap:4px;justify-content:space-between}
  .il .page-choices:has(button:nth-child(4)) button{font-size:13px;gap:4px}
 }
 @media(max-width:560px){
  .journal-fields{grid-template-columns:minmax(0,1fr)}
  .il .journal-link{font-size:13px}
- .il .journal-link span,.il .page-choices:has(button:nth-child(4)) svg{display:none}
+ .il .journal-fields .journal-private{min-height:0}
+ .il .page-choices:has(button:nth-child(4)) svg{display:none}
  .il .il-headbar{gap:12px}
  .il .il-headbar .studio-nav{gap:12px}
 }
@@ -81,6 +115,7 @@
 }
 @media(max-width:354px){
  .il .il-headbar{gap:8px}
- .il .il-headbar .il-brand{font-size:16px}
+ .il .il-headbar .il-brand{font-size:16px;gap:4px}
+ .il .il-headbar .il-brand img{display:none}
  .il .page-choices:has(button:nth-child(4)) button{font-size:11px}
 }

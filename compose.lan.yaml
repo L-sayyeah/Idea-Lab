@@ -1,0 +1,13 @@
+# Optional overlay for a trusted LAN. Keep the existing loopback bindings.
+# The workspace validates LAN requests on a separate listener.
+services:
+  app:
+    environment:
+      IDEALAB_LAN_IP: ${IDEALAB_LAN_IP:?Set the private IPv4 address of the LAN interface}
+      WORKSPACE_PORT: ${APP_PORT:-4310}
+      SITE_PORT: ${SITE_PORT:-4321}
+    ports:
+      - "${IDEALAB_LAN_IP:?}:${APP_PORT:-4310}:14310"
+  site:
+    ports:
+      - "${IDEALAB_LAN_IP:?}:${SITE_PORT:-4321}:4321"

@@ -9,6 +9,7 @@ import {
 import { api } from './client'
 import {providers,type Preferences} from './models'
 import {coverPath} from './art'
+import {CoverPicker,withCover,type CoverChoice} from './CoverPicker'
 import type { Idea } from './types'
 import { Markdown } from './Markdown'
 
@@ -32,12 +33,15 @@ export function useTask() {
 
 type SheetProps = {
   title:string; close:()=>void; busy:boolean; error:string; submit?:()=>void
+  modified?:boolean
   children:ReactNode; footer:ReactNode; wide?:boolean; compact?:boolean
 }
 
-export function Sheet({title,close,busy,error,submit,children,footer,wide,compact}:SheetProps) {
+export function Sheet({title,close,busy,error,submit,children,footer,wide,compact,modified}:SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const dirty = useRef(false)
+  // Pasting screenshots or removing a thumbnail can change a controlled field without a DOM change event.
+  useEffect(()=>{if(modified)dirty.current=true},[modified])
   useEffect(() => {
     const box = ref.current!
     box.showModal()
@@ -110,7 +114,7 @@ export function DeleteIdeaDialog({idea,repository,close,manage,removed}:{
   {live ? <p className="il-copy">这条创意已发布到作品集。请先在「管理作品」中撤下作品，再回来删除创意。</p> :
    <div className="il-delete-copy">
     <p>创意正文、实践记录、附件、版本历史{idea.showcase?'和作品草稿':''}将从工作区永久删除。<strong>此操作无法撤销。</strong></p>
-    <p className="il-hint">关联的开发日志会保留在工作区，并解除与此创意的关联。</p>
+    <p className="il-hint">删除后，关联的开发日志会解除项目关联，保留在各自作者的个人日志中，仅作者可见。</p>
     {repository&&<p className="il-hint">将停止同步并清除本地版本标记。GitHub 上的 {repository} 仓库和提交不受影响。</p>}
    </div>}
  </Sheet>
@@ -189,11 +193,11 @@ export function IdeaEditor({idea,close,saved}:Props) {
   const [description,setDescription] = useState(idea.description)
   const [stage,setStage] = useState(idea.stage)
   const [tags,setTags] = useState(idea.tags.join('，'))
-  const [art,setArt] = useState(idea.art)
+  const [art,setArt] = useState<CoverChoice>(idea.art)
   function submit() {
     void task.run(async () => {
       if (!title.trim() || !description.trim()) throw new Error('请填写标题和创意描述。')
-      const item = await api<Idea>('/api/ideas/'+idea.id,{title,description,stage,tags:splitTags(tags),art})
+      const item = await api<Idea>('/api/ideas/'+idea.id,withCover({title,description,stage,tags:splitTags(tags)},art))
       saved(item,'已保存创意')
     })
   }
@@ -211,15 +215,7 @@ export function IdeaEditor({idea,close,saved}:Props) {
         </select>
       </label>
     </div>
-    <div><span className="il-label">创意封面</span>
-      <div className="il-picker">
-        {[0,1,2,3,4,5].map(value => <label key={value}>
-          <input type="radio" name="art" aria-label={'封面 '+(value+1)} checked={art === value} onChange={() => setArt(value)}/>
-          <img src={coverPath(value,idea.id)} alt=""/>
-          {art === value && <Check size={14}/>}
-        </label>)}
-      </div>
-    </div>
+    <CoverPicker value={art} change={setArt} idea={idea}/>
     {idea.showcase?.live && <p className="il-hint">修改创意不会改变已发布的作品。</p>}
   </Sheet>
 }

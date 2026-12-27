@@ -1,0 +1,27 @@
+.journal-input { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) }
+.journal-input-head,.journal-image-tools { display:flex; align-items:center; gap:12px }
+.journal-input-head { justify-content:space-between; font-variant-numeric:tabular-nums }
+.il .journal-input small { font-size:12px; line-height:1.65; color:var(--low) }
+.journal-compose { border:1px solid #d6d7d1; border-radius:var(--curve,10px); background:#fefefd; min-width:0 }
+.journal-compose:focus-within { border-color:var(--accent) }
+.journal-compose.is-dragging { outline:2px dashed var(--accent); outline-offset:3px; background:var(--wash,#fff6ef) }
+.il .il-sheet .journal-compose textarea { background:transparent; display:block; border:0; min-height:112px; line-height:1.65 }
+.il .journal-image-tools { padding:3px 12px; border-top:1px solid var(--rule); flex-wrap:wrap; row-gap:0 }
+.il .journal-image-tools .il-link { color:var(--accent); font-size:14px; min-height:36px; font-weight:500 }
+.il .journal-image-tools .il-link:hover { text-decoration:underline; text-underline-offset:3px }
+.journal-image-tools small:last-child { margin-left:auto; white-space:nowrap }
+.il .journal-thumbs { display:flex; gap:12px; flex-wrap:wrap; padding:10px 14px 14px }
+.journal-thumbs li { position:relative }
+.journal-thumbs img { width:66px; height:52px; border-radius:var(--curve,7px); object-fit:cover; background:var(--base); border:1px solid var(--rule) }
+.il .journal-thumbs button { position:absolute; top:-8px; right:-8px; width:24px; height:24px; background:#ffffff; border:1px solid var(--rule); border-radius:50%; box-shadow:0 1px 5px #1417151c }
+.il .journal-body .md-img { max-height:min(62vh,520px); object-fit:contain }
+@media(max-width:500px) {
+ .il .journal-image-tools { gap:7px; padding:3px 9px }
+ .il .journal-image-tools .il-link { min-height:40px; font-size:13px; gap:5px }
+ .il .journal-thumbs { gap:14px; padding-inline:12px }
+ .journal-thumbs img { width:60px }
+ .il .journal-thumbs button { width:28px; height:28px }
+}
+@media(max-width:359px) {
+ .il .journal-image-tools small:first-of-type { display:none }
+}

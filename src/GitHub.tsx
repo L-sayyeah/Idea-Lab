@@ -2,6 +2,7 @@
 import {useEffect,useState,useRef,type ReactNode} from 'react'
 import {ArrowUpRight,GitBranch,GitCommitHorizontal,GitPullRequest,Github,History,RefreshCw,LoaderCircle,X,LockKeyhole,Tag} from 'lucide-react'
 import {api} from './client'
+import {coverName,coverPath} from './art'
 import type {Idea} from './types'
 import type {CodeMark,Connection,Project,Repository,Revision,Profile} from './integration'
 import {branchTitle,codeSummary,readableTitle} from './codeVersions'
@@ -272,8 +273,9 @@ export function Progress({project,changed,archived}:{project:Project;changed:()=
 }
 const fields:Record<keyof Profile,string>={title:'标题',description:'描述',notebook:'创意页',tags:'标签',art:'封面',stage:'阶段'}
 const stage={pending:'待验证',active:'实践中',verified:'已验证'}
-const show=(p:Profile,k:keyof Profile)=>k==='stage'?stage[p.stage]:k==='art'?'封面 '+(p.art+1):k==='tags'?p.tags.join('、')||'无':p[k]
 export function HistoryPanel({idea,close,linked}:Required<PickerProps>){
+ const show=(p:Profile,k:keyof Profile)=>k==='stage'?stage[p.stage]:k==='art'?
+  <>{coverName(p.art,idea.id)}<img className="history-cover" alt="" src={coverPath(p.art,idea.id)}/></>:k==='tags'?p.tags.join('、')||'无':p[k]
  const [rows,set]=useState<Revision[]>([]),[pick,select]=useState(0),[busy,wait]=useState(true),[error,warn]=useState('')
  useEffect(()=>{api<Revision[]>('/api/ideas/'+idea.id+'/versions').then(set).catch(e=>warn(err(e))).finally(()=>wait(false))},[idea.id])
  const rev=rows[pick],current=rows[0]

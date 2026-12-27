@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {coverPath} from '../src/art.ts'
+import {readCover} from './covers.ts'
 import {ownAsset,ensure,clean,link,list,update,Problem} from './store.ts'
 const run=promisify(execFile)
 const root='data/site'
@@ -31,7 +32,9 @@ async function compile(changed?:any,replace?:any,coverAsset?:any){
   await mkdir(join(dir,'media'),{recursive:true})
   for(const work of entries){
    if(work.cover.startsWith('/media/')){
-    if(work===replace&&coverAsset){
+    if(work===replace&&Buffer.isBuffer(coverAsset)){
+      await writeFile(dir+work.cover,coverAsset)
+    }else if(work===replace&&coverAsset){
       await sharp(join('data/uploads',coverAsset.diskName),{limitInputPixels:64000000}).rotate().resize({width:1800,height:1440,fit:'inside',withoutEnlargement:true}).webp({quality:87}).toFile(dir+work.cover)
     }else{
       await cp(root+'/'+previous+work.cover,dir+work.cover)
@@ -76,6 +79,7 @@ export async function showcase(row:any,data:any,publishing:boolean){
    }
    shared={title:clean(data.title,100,true),intro:clean(data.intro,250,action==='publish'),body:clean(data.body),demo:link(data.demo),source:link(data.source),cover,slug:row.shared?.slug||randomUUID()}
    if(action==='save')return update(row,{shared})
+   if(cover===null&&row.art<0)asset=await readCover(row.accountId,row.id,-row.art)
    snapshot={...shared,cover:asset?'/media/'+randomUUID()+'.webp':coverPath(row.art,row.id),publishedAt:new Date().toISOString()}
  }
  const {id,previous}=await compile(row,snapshot,asset)

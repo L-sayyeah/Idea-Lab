@@ -4,6 +4,7 @@ import type {Reference,Scope,Skill,Inventory} from '../src/projectAgent.ts'
 import type {RepoFeed} from './agentRepository.ts'
 import type {Manager} from '../src/automation.ts'
 import {labelCommits} from '../src/commitVersions.ts'
+import {journalExcerpt} from './journalExcerpt.ts'
 
 export const hash=(input:unknown)=>createHash('sha256').update(JSON.stringify(input)).digest('hex')
 export const dayAt=(date:Date)=>new Date(+date+28800000).toISOString().slice(0,10)
@@ -49,7 +50,7 @@ export async function contextFor(account:number,idea:number,focus:string,now=new
  const experiments=(await pool.query(`SELECT e.id,left(e.method,160) AS title,left(concat_ws(' · ',e.result,e.next),580) AS body,
   e.created_at AS at,coalesce(t.shared,false) AS shared FROM public.experiments e
   LEFT JOIN lab.team_practices t ON t.experiment=e.id WHERE e.idea_id=$1 AND ($2 OR t.shared) ORDER BY e.created_at DESC,e.id DESC LIMIT 10`,[idea,owner])).rows as RecordRow[]
- const journals=(await pool.query(`SELECT j.id,'开发日志' AS title,left(j.body,720) AS body,j.happened_at AS at,j.team_idea IS NOT NULL AS shared
+ const journals=(await pool.query(`SELECT j.id,'开发日志' AS title,${journalExcerpt(720)} AS body,j.happened_at AS at,j.team_idea IS NOT NULL AS shared
   FROM lab.journal j WHERE (j.team_idea=$1 OR (j.author=$2 AND j.idea=$1)) AND NOT EXISTS
    (SELECT 1 FROM lab.agent_days d WHERE d.entry=j.id) ORDER BY happened_at DESC,id DESC LIMIT 8`,[idea,account])).rows as RecordRow[]
  const f:RepoFeed|undefined=row.feed&&(owner||(!row.error&&row.feed.private===false&&+now-Number(row.at)<1800000))?row.feed:undefined

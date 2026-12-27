@@ -11,6 +11,7 @@ import {getAccount} from './githubAccounts.ts'
 import {cleanupDeletedFiles} from './deleteIdea.ts'
 import {gitChoices,outcomes,type Policy,type DeliveryBody} from '../src/delivery.ts'
 import {memberProgress} from './tasks.ts'
+import {journalExcerpt} from './journalExcerpt.ts'
 
 const folder='data/uploads/'
 const MB=1024*1024
@@ -22,7 +23,7 @@ async function tx(fn:(c:PoolClient)=>Promise<void>){
 export async function historyOf(account:number,idea:number,task:number){
  const {access}=await projectAccess(account,idea);recordId(task)
  const rows=await pool.query(`SELECT d.id,d.status,d.round,d.revision,d.at,d.body,d.policy,d.report,d.opinion,d.reviewed,
-  a.name AS author,r.name AS reviewer,left(j.body,500) AS note,left(e.method,300) AS record,
+  a.name AS author,r.name AS reviewer,${journalExcerpt(500)} AS note,left(e.method,300) AS record,
   coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size) ORDER BY f.id)
    FROM lab.delivery_files f WHERE f.delivery=d.id),'[]') AS files
   FROM lab.deliveries d JOIN lab.idea_tasks t ON t.id=d.task JOIN public.users a ON a.id=d.author

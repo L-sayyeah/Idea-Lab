@@ -1,0 +1,31 @@
+.il fieldset.cover-choices { min-inline-size:0; font-size:14px; color:var(--ink) }
+.cover-choices legend { padding:0; margin-bottom:9px; font-weight:550 }
+.il .quick-note .cover-choices { border-top:1px solid var(--rule); margin-top:19px; padding-top:10px }
+.quick-note .cover-choices legend { float:left; margin-bottom:10px }
+.cover-current { clear:both; display:grid; grid-template-columns:36% minmax(0,1fr); align-items:center; gap:17px }
+.cover-current img { width:100%; aspect-ratio:1.82; object-fit:cover; border-radius:10px; background:var(--rule) }
+.cover-caption,.cover-controls,.il .cover-controls label { display:flex; align-items:center; gap:8px }
+.cover-caption { justify-content:space-between }
+.cover-caption strong { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.il .cover-choices .il-link { flex:none; color:var(--accent); font-size:13px; min-height:32px; gap:5px }
+.il .cover-controls label { position:relative; cursor:pointer; border:1px solid var(--rule); border-radius:8px; padding:6px 12px; margin-block:4px; font-size:13px; color:var(--ink); overflow:hidden }
+.cover-controls label:hover { background:var(--base) }
+.cover-controls input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.cover-controls label:focus-within { outline:2px solid var(--accent); outline-offset:2px }
+.cover-choices small { display:block; color:var(--low); font-size:12px; margin-top:3px }
+.cover-choices .cover-warning { color:#a3371c; margin-top:8px; font-size:13px }
+.il .cover-presets { margin:14px -2px 0; gap:6px; grid-template-columns:repeat(6,minmax(0,1fr)) }
+.il .cover-presets img { aspect-ratio:1.55 }
+.il .cover-presets input:checked+img { padding:2px; border-color:var(--ink) }
+.il .il-picker.cover-presets svg { right:6px; bottom:6px; background:white; color:#131313; stroke-width:3; padding:2px; box-shadow:0 1px 3px #1115 }
+.il .cover-presets input:hover+img { border-color:var(--accent) }
+.il .cover-presets label { display:block }
+.il .history-cover { display:inline-block; width:100px; aspect-ratio:1.82; border-radius:7px; object-fit:cover; vertical-align:middle; margin-left:10px }
+@media(max-width:510px) {
+  .il .quick-note { padding:16px }
+  .il .cover-presets { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
+  .cover-current { grid-template-columns:32% minmax(0,1fr); gap:10px }
+  .cover-current img { aspect-ratio:1.16 }
+  .il .cover-controls label { padding:6px 8px }
+  .cover-choices small { font-size:11px }
+}
