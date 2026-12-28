@@ -108,7 +108,7 @@ const d=bound.drafts[0]
 await handleDraft(a.id,{id:d.id,token:d.token,at,action:'save',body:d.body})
 const feed=(await q('SELECT feed FROM lab.project WHERE idea=$1',[idea])).rows[0].feed
 const text=await dailyText({account:a.id,idea,day:'2026-12-25',feed,team:true})
-assert.ok(text.includes(url))
+assert.ok(text?.includes(url))
 const entry=await writeJournal(a,null,false,{idea,team:true,body:text,at})
 await q('INSERT INTO lab.agent_days(idea,account,day,entry,entry_version,team,fingerprint) VALUES($1,$2,$3,$4,1,true,$5)',[idea,a.id,'2026-12-25',entry.id,'test'])
 await q("UPDATE lab.project SET feed=feed||$1::jsonb WHERE idea=$2",[JSON.stringify({activity:{items:[]},commits:[]}),idea])

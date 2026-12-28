@@ -51,7 +51,9 @@ export async function dailyText({idea,account,day,team,feed:f,report,warning}:Da
  const headline=[work.length&&work.length+' 次开发提交',release&&release+' 次版本提交',merged.length&&merged.length+' 个合并请求已合入',
   deliveries.length&&deliveries.length+' 轮交付动态',statuses.length&&statuses.length+' 项任务变化',
   experiments.length&&experiments.length+' 条实践',journals.length&&journals.length+' 条人工日志'].filter(Boolean).join('，')
- const lines=['## '+day+' · 开发日志',headline||'当前可见资料中尚未记录当天的项目动态。']
+ // Only visible activity counts. Warnings and suggestions alone are not progress.
+ if(!headline)return null
+ const lines=['## '+day+' · 开发日志',headline]
  for(const t of versions.slice(0,5))lines.push('版本记录 · '+esc(t.tag.replace(/^v?/,'v'),65))
  function section(title:string,items:string[],max=8){
   if(!items.length)return
@@ -125,6 +127,8 @@ export async function writeDueDays(info:Omit<DayInfo,'day'|'team'>,config:AgentS
   if(old&&(old.locked||info.warning||day<previous(dayAt(now),1)))continue
   const item={...info,day,team:config.daily==='team'}
   const text=await dailyText(item)
+  // Leave the day open for late syncs and never overwrite an existing log with an empty scan.
+  if(text===null)continue
   await saveDay(item,revision,now,text)
  }
 }

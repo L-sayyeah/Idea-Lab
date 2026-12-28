@@ -14,7 +14,7 @@ import {initProjectAgents} from '../server/agentSchema.ts'
 import {agentStatus,agentCommand,runAgent,answerNext} from '../server/projectAgent.ts'
 import {agentNotices,changeQuestion,claimQuestion,expireQuestions} from '../server/agentQuestions.ts'
 import {modelRequest,preferences} from '../server/ai.ts'
-import {dueDays} from '../server/agentJournal.ts'
+import {dailyText,dueDays} from '../server/agentJournal.ts'
 import {agentDefaults} from '../src/projectAgent.ts'
 import {validateBody} from '../server/inputs.ts'
 import {parseAdvice} from '../server/agentSkills.ts'
@@ -269,22 +269,50 @@ try{
  assert.equal((await status()).turns.length,0)
  assert.equal((await notices()).length,0)
  await submit({...manual,request:ticket()})
- await q("UPDATE lab.project SET feed=feed||'{\"private\":true}'::jsonb WHERE idea=$1",[idea])
+ const missed=new Date(+end+86400000),now=new Date(+end+2*86400000)
+ const privateCommit={...commits[0],sha:'5'.repeat(40),at:now.toISOString(),title:'PRIVATE-COMMIT'}
+ await q('UPDATE lab.project SET feed=$1 WHERE idea=$2',[{...repo,private:true,commits:[privateCommit,...commits]},idea])
  const switched=await status()
  assert.equal(switched.config.scope,'none')
  assert.equal(switched.pending,undefined)
  assert.equal(await answerNext(),false)
  assert.equal(switched.brief?.engine,'本地规则')
  await assert.rejects(agentCommand(a.id,idea,{...request,revision:switched.revision}),/私有仓库/)
- await runAgent(a.id,idea,{now:new Date(+end+2*86400000)})
+ const scan=()=>runAgent(a.id,idea,{now})
+ const hidden=await writeJournal(a,null,false,{idea,body:'PRIVATE-LATER',at:now.toISOString()})
+ const info={idea,account:a.id,day:dayAt(now)}
+ assert.equal(await dailyText({...info,team:true}),null)
+ assert.ok((await dailyText({...info,team:false}))?.includes('PRIVATE-LATER'))
+ await scan()
  const later=await entries()
- assert.equal(later.rowCount,2)
+ assert.equal(later.rowCount,0)
+ assert.equal((await q('SELECT 1 FROM lab.agent_days WHERE idea=$1 AND day>$2',[idea,day])).rowCount,0)
+ assert.deepEqual((await q('SELECT id FROM lab.journal WHERE coalesce(team_idea,idea)=$1 AND happened_at>$2',[idea,end])).rows,[{id:hidden.id}])
+
+ // Backfill a previously empty date from a late public commit. A task change
+ // alone qualifies the following day, without exposing its private note.
+ repo.commits.unshift({...commits[0],sha:'4'.repeat(40),at:missed.toISOString(),title:'late public change'})
+ await q('UPDATE lab.project SET feed=$1,at=now() WHERE idea=$2',[repo,idea])
+ await q('UPDATE lab.idea_tasks SET changed=$2 WHERE idea=$1',[idea,now])
+ await scan()
+ const filled=await entries()
+ assert.equal(filled.rowCount,2)
+ assert.match(filled.rows[1].body,/late public change/)
+ assert.match(filled.rows[0].body,/TASK-ONLY/)
+ assert.ok(filled.rows.every(r=>r.version===1&&!r.body.includes('PRIVATE-')))
+ await scan()
+ assert.deepEqual((await entries()).rows,filled.rows)
+ await q('UPDATE lab.idea_tasks SET changed=$2 WHERE idea=$1',[idea,begin])
+ assert.equal(await dailyText({...info,team:true}),null)
+ await scan()
+ assert.deepEqual((await entries()).rows,filled.rows)
  assert.equal(calls,6)
- assert.ok(!later.rows.some(r=>r.body.includes('collect experiment')))
+ console.log('PASS empty and private-only dates skipped, late commits and tasks backfilled once, prior reports preserved')
  await q("UPDATE lab.idea_members SET access='viewer' WHERE idea=$1 AND account=$2",[idea,b.id])
  assert.equal((await q('SELECT 1 FROM lab.project_agents WHERE account=$1 AND idea=$2',[b.id,idea])).rowCount,0)
+ const {revision}=await status()
  await q('UPDATE public.ideas SET archived=true WHERE id=$1',[idea])
- await assert.rejects(agentCommand(a.id,idea,{action:'ask',question:'x',revision:switched.revision}),/归档/)
+ await assert.rejects(agentCommand(a.id,idea,{action:'ask',question:'x',revision}),/归档/)
  console.log('PASS chat memory, service fallback, clearing, private repository transition, restart catch-up, member revocation, archive')
 }finally{
  globalThis.fetch=network

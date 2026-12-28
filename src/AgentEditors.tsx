@@ -47,7 +47,7 @@ export function AgentSettingsSheet({idea,status,close,save,models}:Common&{
    </select></label>
    {scheduled&&<>
     <label>写入时间（北京时间）<input type="time" required value={state.time} onChange={e=>change({time:e.target.value})}/></label>
-    <p className="il-hint">每天一篇，晚到的动态会补入原文。手动改过或删掉的日志不再改写。错过时间将补写最近七天内已启用的日期。</p>
+    <p className="il-hint">有提交、任务变化或其他可见进展才写日志，每天最多一篇。没有进展的日期会跳过，后续同步到进展时可补记最近七天的日志。手动修改或删除后不再补写。</p>
     <label className="il-consent"><input type="checkbox" checked={approve} onChange={e=>confirm(e.target.checked)}/>
      {state.daily==='team'?'允许自动写入本项目的共享开发日志，仅使用公开仓库和项目成员可见的记录。':'允许自动写入本项目的开发日志，仅我可见。'}</label>
    </>}</>:<small>暂停后不再自动分析和写入日志，原有开发进展草稿设置继续生效。</small>}
