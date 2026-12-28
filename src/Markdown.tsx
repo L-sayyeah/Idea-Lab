@@ -9,7 +9,12 @@ import {journalImageToken} from './journalImages'
 import {CodeBlock} from './CodeBlock'
 import './markdown.css'
 
-interface Props {text:string;repo?:RepoLocation;images?:Record<string,string>;excerpt?:boolean;credits?:Record<string,string>;journal?:boolean}
+export interface NoteLinks {
+ text:(value:string)=>ReactNode
+ link:(href:string,content:ReactNode)=>ReactNode|undefined
+ image:(src:string)=>string|undefined
+}
+interface Props {text:string;repo?:RepoLocation;images?:Record<string,string>;excerpt?:boolean;credits?:Record<string,string>;journal?:boolean;noteLinks?:NoteLinks}
 const formatting=new Set(['p','strong','em','b','i','del','s','ins','sub','sup','mark','blockquote','code','kbd','br','hr','ul','ol','li','details','summary','figure','figcaption','thead','tbody','tfoot','tr','td','th','div','span','section','dl','dt','dd','abbr'])
 const skip=new Set(['script','style','iframe','frame','embed','object','noscript','template','svg','math','textarea','title','button','select','audio','video','canvas','form'])
 function jump(event:MouseEvent<HTMLAnchorElement>,anchor:string){
@@ -21,17 +26,18 @@ function jump(event:MouseEvent<HTMLAnchorElement>,anchor:string){
  target.scrollIntoView({block:'start'})
  target.focus({preventScroll:true})
 }
-function render({text,repo,images,excerpt,credits,journal}:Props){
+function render({text,repo,images,excerpt,credits,journal,noteLinks}:Props){
  const root=markdownTree(text)
  const slugger=new GithubSlugger()
  function view(n:Root|RootContent,depth:number,insideLink=false):ReactNode{
   if(depth>48)return null
-  if(n.type==='text')return n.value
+  if(n.type==='text')return !insideLink&&noteLinks?noteLinks.text(n.value):n.value
   if(n.type!=='root'&&n.type!=='element')return null
   const children=(linked=insideLink)=>n.children.map((child,i)=><Fragment key={i}>{view(child,depth+1,linked)}</Fragment>)
   if(n.type==='root')return children()
   const tag=n.tagName,p=n.properties
   if(skip.has(tag))return null
+  if(noteLinks&&tag==='code')return <code>{plainText(n)}</code>
   const title=typeof p.title==='string'?p.title:undefined
   const anchor=typeof p.id==='string'?p.id:undefined
   if(/^h[1-6]$/.test(tag)){
@@ -46,6 +52,8 @@ function render({text,repo,images,excerpt,credits,journal}:Props){
     try{hash=decodeURIComponent(hash)}catch{}
     return <a href={p.href} title={title} data-anchor={anchor} onClick={e=>jump(e,hash)}>{children(true)}</a>
    }
+   const internal=noteLinks?.link(p.href,children(true))
+   if(internal!==undefined)return internal
    const url=docLink(p.href,repo)
    const credit=url&&credits?.[url]
    return url?<><a href={url} title={title} target="_blank" rel="noopener noreferrer">{children(true)}</a>
@@ -58,8 +66,8 @@ function render({text,repo,images,excerpt,credits,journal}:Props){
    const href=docLink(src,repo)
    const web=safeURL(src)
    const path=images&&Object.hasOwn(images,src)?images[src]:undefined
-   const local=!repo&&(/^\/api\/assets\/[1-9]\d*$/.test(src)||journal&&journalImageToken(src))
-   const source=path||(local?src:web?.protocol==='https:'?web.href:undefined)
+   const local=!noteLinks&&!repo&&(/^\/api\/assets\/[1-9]\d*$/.test(src)||journal&&journalImageToken(src))
+   const source=noteLinks?.image(src)||path||(local?src:web?.protocol==='https:'?web.href:undefined)
    const size=String(p.width||'')
    const width=/^\d{1,4}$/.test(size)?size+'px':/^\d{1,3}%$/.test(size)?size:undefined
    return <DocumentImage key={source||src} source={source} href={href} alt={alt} title={title} width={width} linked={insideLink}/>
@@ -87,9 +95,9 @@ function render({text,repo,images,excerpt,credits,journal}:Props){
  return view(root,0)
 }
 
-export function Markdown({text,repo,images,excerpt,credits,journal}:Props){
+export function Markdown({text,repo,images,excerpt,credits,journal,noteLinks}:Props){
  const content=useMemo(()=>{
-  try{return render({text,repo,images,excerpt,credits,journal})}catch{return <pre>{text}</pre>}
- },[text,repo?.branch,repo?.name,repo?.path,images,excerpt,credits,journal])
+  try{return render({text,repo,images,excerpt,credits,journal,noteLinks})}catch{return <pre>{text}</pre>}
+ },[text,repo?.branch,repo?.name,repo?.path,images,excerpt,credits,journal,noteLinks])
  return <article className="lab-doc">{content}</article>
 }

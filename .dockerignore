@@ -11,5 +11,6 @@ gallery/.astro
 gallery/node_modules
 scripts
 *.md
+!server/knowledge/skills/**/*.md
 *.cmd
 *.ps1

@@ -28,6 +28,7 @@ import {readIdeaForm,readJournalForm,readJson,validateBody} from './inputs.ts'
 import {imageBatchLimit,journalImageToken} from '../src/journalImages.ts'
 import {readJournalImage} from './journalImages.ts'
 import {initJournal,journal,writeJournal} from './journal.ts'
+import {initKnowledge} from './knowledge/store.ts'
 import {initPlatform,policy,saveAppearance,registration,registrationGate} from './platform.ts'
 import {lan} from './lan.ts'
 import {initRecovery,recoveryRate,requestCode,resetPassword,consumeCode} from './recovery.ts'
@@ -259,6 +260,20 @@ async function serve(req:IncomingMessage,res:ServerResponse,fromLan:boolean){
   if(!initial)ensure(sessions.get(key)===s&&s&&s.expires>Date.now(),'请先登录。',401)
   return data
  }
+ if(path.startsWith('/api/knowledge/')){
+  ensure(user&&s,'请先登录。',401)
+  const active=()=>sessions.get(key)===s&&s.expires>Date.now()
+  const image=path.match(/^\/api\/knowledge\/media\/([a-f0-9-]{36})$/)
+  const kb=await import('./knowledge/api.ts')
+  if(isGet&&image)return kb.media(user.id,image[1],res)
+  ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
+  const action=path.slice('/api/knowledge/'.length)
+  const data=await kb.payload(req,action)
+  ensure(active(),'登录状态已更新。',401)
+  const result=await kb.knowledge(user.id,action,data,res,active)
+  if(!res.writableEnded)json(res,result)
+  return
+ }
  if(isGet&&path==='/api/agent-notices'){
   ensure(user,'请先登录。',401)
   return json(res,await agentNotices(user.id))
@@ -296,7 +311,13 @@ async function serve(req:IncomingMessage,res:ServerResponse,fromLan:boolean){
   ensure(user,'请先登录。',401)
   if(isGet&&path==='/api/models')return json(res,await preferences(user.id))
   ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
-  return json(res,await modelRequest(path,user.id,await body()))
+  const data=await body()
+  const result=await modelRequest(path,user.id,data)
+  if(['/api/models/save','/api/models/disable','/api/models/delete'].includes(path)){
+   await import('./knowledge/wikiAgent.ts').then(m=>m.modelChanged(user.id,data.revision))
+    .catch(()=>console.warn('Knowledge Agent will recheck the model on the next run.'))
+  }
+  return json(res,result)
  }
  if(path.startsWith('/api/github/')){
   ensure(user,'请先登录。',401)
@@ -359,6 +380,7 @@ await initHistory()
 await initCovers()
 await initRecovery()
 await initJournal()
+await initKnowledge()
 await isolateAccounts()
 await initPlatform()
 await initGitHub()
@@ -374,6 +396,7 @@ setInterval(()=>void cleanupDeletedFiles(),60000).unref()
 startPracticeAgent()
 startCodeReview()
 startProjectAgents()
+void import('./knowledge/wikiAgent.ts').then(m=>m.resumeWiki()).catch(()=>console.warn('Knowledge Agent resume failed.'))
 schedule()
 await bootstrapSite()
 const workspaceServer=(fromLan:boolean)=>createServer((req,res)=>{serve(req,res,fromLan).catch(err=>{

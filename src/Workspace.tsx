@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Archive, ArchiveRestore, ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, CircleCheck,
@@ -30,6 +30,9 @@ import type {Project} from './integration'
 import {projectLabel} from './automation'
 import {codeSummary,readableTitle} from './codeVersions'
 import './appearance.css'
+
+const Knowledge=lazy(()=>import('./knowledge/Knowledge'))
+const isKnowledge=()=>/^#knowledge(?:\/(?:graph|cards|[0-9a-f-]{36}))?$/.test(location.hash)
 
 type Props = {version: string; user: User; publicUrl: string; onSettings: () => void; onLogout: () => void}
 type Filter = Idea['stage'] | 'all' | 'archive' | 'mine' | 'joined' | 'tasks'
@@ -63,7 +66,7 @@ function Stage({idea}: {idea: Idea}) {
   </span>
 }
 
-function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal,appearance}: Props&{journal:boolean;models:()=>void;github:()=>void;appearance:()=>void}) {
+function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal,knowledge,appearance}: Props&{journal:boolean;knowledge:boolean;models:()=>void;github:()=>void;appearance:()=>void}) {
   const [menu,setMenu] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -90,8 +93,9 @@ function Header({user,version,publicUrl,onLogout,onSettings,models,github,journa
         <img alt="" src="/art/mark.svg" width="31" height="31"/>
         <span className="il-wordmark">Idea Lab<small className="lab-version">v{version}</small></span>
       </a>
-      <a href="#library" className="studio-section" aria-current={journal?undefined:'page'}>创意库</a>
+      <a href="#library" className="studio-section" aria-current={journal||knowledge?undefined:'page'}>创意库</a>
       <a href="#journal" className="journal-link" aria-current={journal?'page':undefined}>个人日志</a>
+      <a href="#knowledge" className="journal-link kb-nav" aria-current={knowledge?'page':undefined}>知识库</a>
       {publicUrl&&<a className="il-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer">
         作品集 <ArrowUpRight size={17}/>
       </a>}
@@ -107,6 +111,7 @@ function Header({user,version,publicUrl,onLogout,onSettings,models,github,journa
         </button>
         {menu && <div className="il-menu" id="il-user-menu">
           <div className="il-person"><strong>{user.name} · 个人空间</strong><small>{user.email}</small></div>
+          {publicUrl&&<a className="kb-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={16}/>作品集</a>}
           <button onClick={() => {setMenu(false);appearance()}}><Palette size={16}/>页面风格</button>
           <button onClick={() => {setMenu(false);models()}}><SlidersHorizontal size={16}/>模型配置</button>
           <button onClick={() => { setMenu(false); onSettings() }}><Settings size={16}/>账号设置</button>
@@ -266,6 +271,7 @@ export default function Workspace(props: Props) {
   const [ideas,setIdeas] = useState<Idea[] | null>(null)
   const [id,setId] = useState<number | null>(null)
   const [journal,setJournal]=useState(false)
+  const [knowledge,setKnowledge]=useState(isKnowledge)
   const [filter,setFilter] = useState<Filter>('all')
   const [query,setQuery] = useState('')
   const [capture,setCapture] = useState('')
@@ -315,6 +321,7 @@ export default function Workspace(props: Props) {
       if(location.hash.startsWith('#join/'))present('join')
       setId(currentId())
       setJournal(location.hash==='#journal')
+      setKnowledge(isKnowledge())
       if(location.hash==='#models')configure(true)
       if(location.hash==='#github')open('import')
       const previous=event&&new URL(event.oldURL).hash.match(/^#idea\/(\d+)/)
@@ -325,6 +332,7 @@ export default function Workspace(props: Props) {
     const shortcut=(event:KeyboardEvent)=>{
       if(event.ctrlKey||event.altKey||event.metaKey||event.defaultPrevented||document.querySelector('dialog[open]')||currentId())return
       if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable]'))return
+      if(isKnowledge())return
       if(event.key==='n'||event.key==='N'){event.preventDefault();if(location.hash==='#journal')document.querySelector<HTMLButtonElement>('.journal-new')?.click();else quickAdd()}
       if(event.key==='/'){event.preventDefault();document.querySelector<HTMLInputElement>('.il-search input')?.focus()}
     }
@@ -408,13 +416,16 @@ export default function Workspace(props: Props) {
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
   return <AgentInbox key={props.user.id}><div className="il" data-style={preview??style}>
-    <Header {...props} journal={journal} models={()=>configure(true)} github={()=>open('import')} appearance={()=>previewStyle(style)}/>
+    <Header {...props} journal={journal} knowledge={knowledge} models={()=>configure(true)} github={()=>open('import')} appearance={()=>previewStyle(style)}/>
     {error && <div className="il-wrap il-error" role="alert">
       <CloudOff size={18}/><span>{error}</span>
       {ideas === null ? <button className="il-link" onClick={load}>重试</button> :
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
-    {ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
+    {knowledge ? <Suspense fallback={<div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开知识库</div>}>
+       <Knowledge key={props.user.id} models={()=>configure(true)}/>
+     </Suspense> :
+      ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
       journal ? <main className="il-wrap journal-page"><Journal/></main> :
       id !== null ? (selected ?
         <Details refresh={load} team={()=>present("team")} ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}

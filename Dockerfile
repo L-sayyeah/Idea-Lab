@@ -6,7 +6,9 @@ RUN --mount=type=cache,target=/root/.npm if [ -f package-lock.json ]; then npm c
 
 FROM dependencies AS app
 COPY . .
-RUN npm run build
+# The app serves the static export in out/. Keep the Next.js compiler cache
+# out of both the runtime image and the retained build layer.
+RUN npm run build && node -e "require('node:fs').rmSync('/app/.next',{recursive:true,force:true})"
 ENV NODE_ENV=production
 USER node
 CMD ["node","server/main.ts"]

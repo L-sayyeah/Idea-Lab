@@ -35,3 +35,20 @@ export async function api<T>(path:string,body?:unknown):Promise<T>{
  }
  return content as T
 }
+
+export async function downloadVault(id?:string,wiki=false){
+ const before=binding
+ const response=await fetch('/api/knowledge/export',{method:'POST',cache:'no-store',
+  headers:{'Content-Type':'application/json','X-Idea-Session':before},body:JSON.stringify({id,wiki})})
+ if(!response.ok){
+  if(response.status===401&&before===binding)expiry()
+  throw new Error((await response.json().catch(()=>null))?.error||'知识库导出失败。')
+ }
+ const blob=await response.blob()
+ if(!before||before!==binding)throw new Error('登录状态已更新。')
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(blob)
+ link.download='Idea-Lab-'+(wiki?'Wiki':id?'Note':'Vault')+'.zip'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}

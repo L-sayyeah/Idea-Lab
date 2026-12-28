@@ -1,4 +1,26 @@
 /* The style belongs to the signed-in reader. Public work snapshots keep their colors. */
+.il .kb-gallery{display:none}
+.il[data-style]:not([data-style="studio"]) .journal-link:not([aria-current]){color:var(--low)}
+.il .il-headbar .kb-nav[aria-current]{color:var(--ink)}
+@media(max-width:995px){
+ .il .il-headbar{gap:16px}
+ .il .il-headbar .studio-nav{gap:14px}
+}
+@media(max-width:888px){
+ .il .il-headbar .studio-nav button span{display:none}
+ .il .il-headbar .studio-section{display:none}
+}
+@media(max-width:535px){
+ .il .il-headbar .il-gallery{display:none}
+ .il .il-menu .kb-gallery{display:flex;gap:8px;align-items:center;padding:10px 14px;font-size:14px}
+ .il .il-headbar .lab-version{display:none}
+}
+@media(max-width:395px){
+ .il .il-headbar .il-wordmark{display:none}
+ .il .il-headbar .il-brand img{display:block;width:25px;height:25px}
+ .il .il-headbar .il-gallery svg,.il .il-headbar .il-account>svg{display:none}
+ .il .il-headbar .studio-nav,.il .il-headbar {gap:9px}
+}
 .studio-views { display:flex; align-items:center; gap:16px; flex:none }
 .il .style-trigger { font-size:13px; color:var(--low) }
 .il .il-filters { min-width:0; overflow-x:auto; scrollbar-width:thin }

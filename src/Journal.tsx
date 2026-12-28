@@ -1,7 +1,7 @@
 'use client'
 
 import {useEffect,useRef,useState} from 'react'
-import {ArrowUpRight,BookOpenText,Check,ChevronDown,CircleCheck,Eye,Github,LockKeyhole,LoaderCircle,Pencil,Plus,Search,Trash2,UsersRound} from 'lucide-react'
+import {ArrowUpRight,BookmarkPlus,BookOpenText,Check,ChevronDown,CircleCheck,Eye,Github,LockKeyhole,LoaderCircle,Pencil,Plus,Search,Trash2,UsersRound} from 'lucide-react'
 import {api} from './client'
 import {Markdown} from './Markdown'
 import {JournalInput,useJournalImages} from './JournalInput'
@@ -15,7 +15,7 @@ import './journal.css'
 type Entry={credits?:Record<string,string>;automatic?:boolean;managed?:boolean;team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
 type Page={drafts:Daily[];entries:Entry[];more:boolean;recent?:JournalCommits;privateSync?:string;members?:JournalMember[]}
 type Context={scope?:Idea;changed?:()=>void;synced?:string}
-type Action={draft?:Daily;entry?:Entry;remove?:boolean}
+type Action={draft?:Daily;entry?:Entry;remove?:boolean;copy?:boolean}
 const timeOf=(at:string)=>localMinute(new Date(at)).slice(11)
 const stamp=(at:string)=>localMinute(new Date(at)).replace('T',' ')
 function names(people:string[]){
@@ -52,6 +52,27 @@ function RecentCommits({recent:r}:{recent:JournalCommits}){
    </a>
   </li>)}</ol>
  </details>
+}
+
+function SaveToKnowledge({entry,close}:{entry:Entry;close:()=>void}){
+ const task=useTask()
+ const [name,rename]=useState(()=>('个人日志/'+stamp(entry.at).replace(':','-')))
+ function submit(){
+  void task.run(async()=>{
+   const path=name.trim().replace(/\.md$/i,'')+'.md'
+   const saved=await api<{id:string}>('/api/knowledge/journal',{id:entry.id,version:entry.version,path})
+   close()
+   location.hash='knowledge/'+saved.id
+  })
+ }
+ return <Sheet compact title="存入知识库" close={close} busy={task.busy} error={task.error} submit={submit}
+  footer={<>
+   <button type="button" className="il-btn" onClick={close}>取消</button>
+   <button type="submit" className="il-btn il-primary" disabled={!name.trim()}><BookmarkPlus size={16}/>存入并打开</button>
+  </>}>
+  <label>笔记名称<input required maxLength={410} value={name} onChange={e=>rename(e.target.value)} placeholder="文件夹/标题"/></label>
+  <p className="il-hint">将正文和已上传的图片复制到你的个人知识库。副本与原日志分开保存，之后的修改互不影响。</p>
+ </Sheet>
 }
 
 function JournalEditor({scope,draft,entry,remove,close,done}:Context&Action&{close:()=>void;done:(message:string)=>void}){
@@ -141,6 +162,7 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
    {scoped&&<ReleaseLabels body={e.body}/>}
    {e.version>1&&<small>{e.managed?'已自动补充':e.automatic?'已手动编辑 · 停止补写':'已编辑'}</small>}
    <div className="journal-actions">
+    {!scoped&&e.editable&&!e.idea&&!e.team&&<button className="il-icon" aria-label="存入知识库" title="存入知识库" onClick={()=>edit({entry:e,copy:true})}><BookmarkPlus size={15}/></button>}
     {e.editable&&<button className="il-icon" aria-label="编辑日志" title="编辑日志" onClick={()=>edit({entry:e})}><Pencil size={15}/></button>}
     {e.removable&&<button className="il-icon" aria-label="删除日志" title="删除日志" onClick={()=>edit({entry:e,remove:true})}><Trash2 size={15}/></button>}
    </div>
@@ -272,7 +294,8 @@ export function Journal({scope,changed,synced}:Context){
   </section>)}
   {busy?<div role="status" className="journal-loading"><LoaderCircle className="il-spin" size={18}/>读取日志…</div>:
    page?.more&&!error&&<button className="il-btn journal-more" onClick={()=>void read(page.entries.at(-1))}>更早的日志</button>}
-  {editor&&<JournalEditor {...editor} scope={scope} close={()=>{edit(undefined);if(editor.draft)refresh(n=>n+1)}} done={done}/>}
+  {editor?.copy&&editor.entry?<SaveToKnowledge entry={editor.entry} close={()=>edit(undefined)}/>:
+   editor&&<JournalEditor {...editor} scope={scope} close={()=>{edit(undefined);if(editor.draft)refresh(n=>n+1)}} done={done}/>}
   {flash&&<div className="il-toast" role="status"><CircleCheck size={17}/>{flash}</div>}
  </section>
 }

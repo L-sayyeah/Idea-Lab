@@ -1,0 +1,42 @@
+# Disposable integration tests. No host ports, owner data or persistent volumes.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: developer
+      POSTGRES_DB: kb_qa
+      POSTGRES_PASSWORD: ${KB_TEST_SECRET:?Use check-knowledge.ps1}
+    tmpfs:
+      - /var/lib/postgresql:rw,size=512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U developer -d kb_qa"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app:
+    build: ..
+    depends_on:
+      db: {condition: service_healthy}
+    tmpfs:
+      - /app/data:rw,size=160m,uid=1000,gid=1000
+    volumes:
+      - ./check-knowledge.ts:/app/scripts/check-knowledge.ts:ro
+      - ./check-knowledge-agent.ts:/app/scripts/check-knowledge-agent.ts:ro
+      - ./knowledge-model.ts:/app/scripts/knowledge-model.ts:ro
+    extra_hosts:
+      - host.docker.internal:127.0.0.1
+    environment:
+      DATABASE_URL: postgres://developer:${KB_TEST_SECRET}@db:5432/kb_qa
+      PAYLOAD_SECRET: ${KB_TEST_SECRET}
+      PUBLIC_URL: http://127.0.0.1:4321
+      CONSOLE_DOCKER: "1"
+      KNOWLEDGE_TEST: isolated
+      KB_MODEL_MOCK: loopback
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4310/api/session').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+networks:
+  default:
+    internal: true
