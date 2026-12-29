@@ -3,7 +3,8 @@ export type Plugins={graph:boolean;bases:boolean;canvas:boolean;assistant:boolea
 export const defaultPlugins:Plugins={graph:true,bases:true,canvas:true,assistant:true,agent:true}
 export type FileRef={id:string;path:string;kind:FileKind}
 export type Summary=FileRef&{updated:string}
-export type Page={items:Summary[];more:boolean;total:number;settings:Plugins;autoFolder:string|null;cardCount:number;needReading:number;notice:string}
+export type Page={items:Summary[];more:boolean;total:number;settings:Plugins;autoFolder:string|null;cardCount:number;needReading:number;notice:string;
+ scheduled?:string;nextAt?:string;organizing:boolean}
 export type Reference=FileRef&{ref:string;preview?:string}
 export type Relations={incoming:FileRef[];outgoing:Reference[];more:boolean}
 export type Note=Summary&Relations&{body:string;front:string;tags:string[];version:number;size:number;views?:string[];canOrganize?:boolean;wiki?:import('./wikiTypes').NoteWiki;

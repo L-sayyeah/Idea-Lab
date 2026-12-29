@@ -180,6 +180,8 @@ try{
    assert.equal(status.config.auto,false)
    console.log('✓ Wiki 导入空账号，卡片、主题、双链、Bases、Canvas 可用，生成文件不被再次当作原始证据')
   })
+  const global=await person('全局整理'),daily=await person('每日整理')
+  await (await import('./check-knowledge-auto.ts')).checkAuto(global.send,daily.send)
   // Simulate an upgrade from the previous excerpt-only version, including
   // a real card with no digest and a persisted automatic setting.
   await vault(Number(longReader.user.id),true,async c=>{

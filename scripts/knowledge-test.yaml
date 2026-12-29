@@ -22,6 +22,7 @@ services:
     volumes:
       - ./check-knowledge.ts:/app/scripts/check-knowledge.ts:ro
       - ./check-knowledge-agent.ts:/app/scripts/check-knowledge-agent.ts:ro
+      - ./check-knowledge-auto.ts:/app/scripts/check-knowledge-auto.ts:ro
       - ./knowledge-model.ts:/app/scripts/knowledge-model.ts:ro
     extra_hosts:
       - host.docker.internal:127.0.0.1

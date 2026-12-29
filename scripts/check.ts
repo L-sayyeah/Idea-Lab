@@ -19,7 +19,7 @@ for(const path of ['/api/ideas/1/activity','/api/ideas/1/tasks/1/deliveries','/a
  assert.equal((await get(base+path)).status,401,path)
  assert.equal((await get(site+path)).status,404,path)
 }
-for(const action of ['list','graph','atlas','cards','dismiss','retrieve','wiki-status','wiki-run','wiki-config','export','media/00000000-0000-0000-0000-000000000000']){
+for(const action of ['list','graph','atlas','cards','dismiss','retrieve','wiki-status','wiki-run','wiki-config','wiki-command','export','media/00000000-0000-0000-0000-000000000000']){
  const path='/api/knowledge/'+action
  const auth=action.startsWith('media/')?await get(base+path):await fetch(base+path,{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})
  assert.equal(auth.status,401,path)

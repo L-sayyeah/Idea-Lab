@@ -396,7 +396,10 @@ setInterval(()=>void cleanupDeletedFiles(),60000).unref()
 startPracticeAgent()
 startCodeReview()
 startProjectAgents()
-void import('./knowledge/wikiAgent.ts').then(m=>m.resumeWiki()).catch(()=>console.warn('Knowledge Agent resume failed.'))
+void import('./knowledge/wikiQueue.ts').then(m=>{
+ process.once('SIGTERM',()=>void m.settleWiki().finally(()=>process.exit(0)))
+ return m.resumeWiki().catch(m.retryResume)
+}).catch(()=>console.warn('Knowledge Agent resume failed.'))
 schedule()
 await bootstrapSite()
 const workspaceServer=(fromLan:boolean)=>createServer((req,res)=>{serve(req,res,fromLan).catch(err=>{

@@ -20,7 +20,7 @@ function combine(pieces:Piece[]){
  return {...last,summary,tags,topics,units:pieces.flatMap(x=>x.card.units)}
 }
 
-type Meta={automatic:boolean;model:string;skills:string[]}
+type Meta={automatic:boolean;model:string;skills:string[];origin:'manual'|'daily'|'command'|'save'}
 export async function commit(c:PoolClient,account:number,p:Plan,compiled:{cards:Compiled[];links:Edge[]},meta:Meta):Promise<RunResult&{run?:string;model?:string;skills?:string[]}>{
  const first=p.sources.get('S1')!
  const segmented=first.total>1
@@ -39,9 +39,11 @@ export async function commit(c:PoolClient,account:number,p:Plan,compiled:{cards:
   cards=[combine(pieces)]
   links=pieces.flatMap(x=>x.links)
  }
- const {rows:[record]}=await c.query(`INSERT INTO lab.kb_wiki_runs(account,automatic,model,skills,notes)
-  VALUES($1,$2,$3,$4,$5) RETURNING id`,[account,meta.automatic,meta.model,meta.skills,cards.length])
+ const {rows:[record]}=await c.query(`INSERT INTO lab.kb_wiki_runs(account,automatic,model,skills,notes,origin)
+  VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[account,meta.automatic,meta.model,meta.skills,cards.length,meta.origin])
  const ids=cards.map(card=>card.src)
+ // Retain this bit across edits and undo. A previously read file is not new.
+ await c.query('UPDATE lab.kb_files SET wiki_read=true WHERE account=$1 AND id=ANY($2::uuid[]) AND NOT wiki_read',[account,ids])
  // v1 or a requested re-read remains visible up to this atomic swap.
  await c.query('DELETE FROM lab.kb_wiki_steps WHERE account=$1 AND src=ANY($2::uuid[])',[account,ids])
  await c.query('DELETE FROM lab.kb_wiki_cards WHERE account=$1 AND src=ANY($2::uuid[])',[account,ids])

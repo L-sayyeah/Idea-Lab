@@ -2,10 +2,11 @@ import type {PoolClient} from 'pg'
 import {ensure,clean} from '../store.ts'
 import {filePath,fold} from './format.ts'
 import {plugin,settings,vault} from './store.ts'
-import type {WikiConfig,NoteWiki,Topics,TopicPage,WikiHealth} from '../../src/knowledge/wikiTypes.ts'
+import type {WikiConfig,WikiJob,NoteWiki,Topics,TopicPage,WikiHealth} from '../../src/knowledge/wikiTypes.ts'
 
-export type Curator=WikiConfig&{notice:string;day:string;used:number;fullText?:boolean}
-export const emptyConfig:Curator={stamp:'initial',auto:false,folder:'',focus:'',cap:3,revision:'',notice:'',day:'',used:0}
+export type Curator=WikiConfig&{notice:string;day:string;used:number;fullText?:boolean;job?:WikiJob;waitingUntil?:string}
+export const emptyConfig:Curator={stamp:'initial',auto:false,folder:'',focus:'',cap:3,revision:'',notice:'',day:'',used:0,
+ trigger:'manual',time:'21:00',newOnly:false}
 export const today=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10)
 export const usage=(cfg:Curator)=>cfg.day===today()?cfg.used:0
 export function folderPath(raw:unknown){
@@ -20,34 +21,55 @@ export const eligible=`f.account=$1 AND f.kind='md' AND starts_with(f.key,$2)
  AND coalesce(f.wiki_ready,length(btrim(f.body,E' \\t\\n\\r'))>=4)`
 export async function curator(c:PoolClient,account:number):Promise<Curator>{
  const {rows}=await c.query('SELECT curator FROM lab.kb_settings WHERE account=$1',[account])
- const cfg:Curator={...emptyConfig,...rows[0]?.curator}
+ const saved=rows[0]?.curator
+ const cfg:Curator={...emptyConfig,trigger:saved?.auto?'save':'manual',...saved}
  // A prior grant covered only the first excerpt. It cannot authorize
  // sending previously unseen parts of an existing note.
- if(cfg.auto&&!cfg.fullText)return {...cfg,auto:false,revision:'',notice:'原授权仅限节选，已暂停自动整理。请确认全文范围后重新开启。'}
+ if(!cfg.fullText)return {...cfg,auto:false,revision:'',job:undefined,nextAt:undefined,waitingUntil:undefined,
+  notice:cfg.auto?'原授权仅限节选，已暂停自动整理。请确认全文范围后重新开启。':cfg.notice}
  return cfg
 }
 export async function writeCurator(c:PoolClient,account:number,config:Curator){
  await c.query(`INSERT INTO lab.kb_settings(account,curator) VALUES($1,$2)
   ON CONFLICT(account) DO UPDATE SET curator=EXCLUDED.curator`,[account,config])
 }
-export async function stats(c:PoolClient,account:number,folder:string){
+// The cutoff freezes a command's source versions. Files arriving during a
+// background pass are reserved for the next trigger.
+export const pendingFilter=(newOnly:string,until:string)=>`w.digest IS NULL
+ AND (NOT ${newOnly}::boolean OR NOT f.wiki_read)
+ AND (${until}::timestamptz IS NULL OR f.updated<=${until}::timestamptz)`
+type Scope=Pick<WikiJob,'folder'|'newOnly'>&{until?:string}
+const pendingFrom=`FROM lab.kb_files f
+  LEFT JOIN lab.kb_wiki_cards w ON w.account=f.account AND w.src=f.id AND w.version=f.version
+  WHERE ${eligible} AND ${pendingFilter('$3','$4')}`
+export async function hasWork(c:PoolClient,account:number,job:Scope){
+ const r=await c.query(`SELECT 1 ${pendingFrom} LIMIT 1`,[account,prefix(job.folder),job.newOnly,job.until])
+ return !!r.rowCount
+}
+export async function pendingCount(c:PoolClient,account:number,job:Scope):Promise<number>{
+ const {rows:[{n}]}=await c.query(`SELECT count(*)::int AS n ${pendingFrom}`,[account,prefix(job.folder),job.newOnly,job.until??null])
+ return n
+}
+export async function stats(c:PoolClient,account:number,folder:string,newOnly=false){
  const params=[account,prefix(folder)]
  const {rows:[r]}=await c.query(`SELECT count(*)::int AS total,count(w.digest)::int AS compiled,
   count(*) FILTER(WHERE w.src IS NOT NULL AND w.digest IS NULL)::int AS legacy,
+  count(*) FILTER(WHERE w.digest IS NULL AND NOT f.wiki_read)::int AS unread,
   count(*) FILTER(WHERE w.digest IS NULL)::int AS pending FROM lab.kb_files f
   LEFT JOIN lab.kb_wiki_cards w ON w.account=f.account AND w.src=f.id AND w.version=f.version
   WHERE ${eligible}`,params)
  const {rows:upcoming}=await c.query(`SELECT f.id,f.path,f.kind,(f.discovery->>'parts')::int AS parts FROM lab.kb_files f
   LEFT JOIN lab.kb_wiki_cards w ON w.account=f.account AND w.src=f.id
   LEFT JOIN lab.kb_wiki_steps s ON s.account=f.account AND s.src=f.id AND s.version=f.version
-  WHERE ${eligible} AND w.digest IS NULL ORDER BY s.updated DESC NULLS LAST,f.updated DESC,f.id LIMIT 4`,params)
+  WHERE ${eligible} AND w.digest IS NULL AND (NOT $3::boolean OR NOT f.wiki_read)
+  ORDER BY s.updated DESC NULLS LAST,f.updated DESC,f.id LIMIT 4`,[...params,newOnly])
  const {rows:progress}=await c.query(`SELECT f.id,f.path,f.kind,s.done,s.total FROM lab.kb_wiki_steps s
    JOIN lab.kb_files f ON f.account=s.account AND f.id=s.src AND s.version=f.version WHERE ${eligible}
    ORDER BY s.updated DESC LIMIT 10`,params)
  const {rows:[counts]}=await c.query(`SELECT (SELECT count(*)::int FROM lab.kb_wiki_edges WHERE account=$1) AS edges,
   (SELECT count(*)::int FROM lab.kb_wiki_cards WHERE account=$1) AS stored,
   (SELECT count(DISTINCT t->>'key')::int FROM lab.kb_wiki_cards w CROSS JOIN LATERAL jsonb_array_elements(w.topics) t WHERE account=$1) AS topics`,[account])
- const {rows:runs}=await c.query(`SELECT r.id,r.at,r.model,r.automatic,r.notes,r.edges,r.skills,r.undone,
+ const {rows:runs}=await c.query(`SELECT r.id,r.at,r.model,r.automatic,r.origin,r.notes,r.edges,r.skills,r.undone,
   (SELECT count(*)::int FROM lab.kb_wiki_cards w WHERE w.account=r.account AND w.run=r.id) AS remaining
   FROM lab.kb_wiki_runs r WHERE r.account=$1 ORDER BY r.at DESC LIMIT 24`,[account])
  return {...r,...counts,upcoming,progress,runs}

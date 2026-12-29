@@ -6,11 +6,12 @@ import {defaultPlugins,type Plugins} from '../../src/knowledge/types.ts'
 import {fields,pageNumber,plugin,settings,summary,uuid,vault,version} from './store.ts'
 import {analyze,batchLimit,frontOf,viewNames} from './format.ts'
 import {reindex,saveFile} from './indexing.ts'
-import {curator,noteWiki} from './wikiStore.ts'
+import {curator,noteWiki,pendingCount} from './wikiStore.ts'
 import {ensureDiscovery} from './discovery.ts'
 import {overview,cards,atlas,dismiss} from './atlas.ts'
 import {suggestions} from './affinity.ts'
 import {disableAgent,unwatch,wikiAction,noteChanged} from './wikiAgent.ts'
+import {queued} from './wikiQueue.ts'
 
 export async function payload(req:IncomingMessage,action:string){
  const form=action==='import'||action==='upload'
@@ -41,8 +42,13 @@ async function list(c:PoolClient,account:number,data:any){
  const items=rows.slice(0,30).map(({id,path,kind,updated})=>({id,path,kind,updated}))
  const profile=await curator(c,account)
  const plugins=await settings(c,account)
- return {items,total:rows[0]?.total??0,more:rows.length>30,settings:plugins,autoFolder:profile.auto?profile.folder:null,
-  notice:plugins.agent?profile.notice:'',...await overview(c,account,plugins.agent)}
+ const totals=await overview(c,account,plugins.agent)
+ if(plugins.agent&&(profile.auto||profile.job))totals.needReading=await pendingCount(c,account,profile.job??profile)
+ return {items,total:rows[0]?.total??0,more:rows.length>30,settings:plugins,
+  autoFolder:profile.job?.folder??(profile.auto?profile.folder:null),
+  scheduled:profile.auto&&profile.trigger==='daily'?profile.time:undefined,nextAt:profile.waitingUntil||profile.nextAt,
+  organizing:!profile.waitingUntil&&(!!profile.job||queued(account)),
+  notice:plugins.agent?profile.notice:'',...totals}
 }
 async function detail(c:PoolClient,account:number,id:string){
  const {rows:[file]}=await c.query(`SELECT ${summary},body,version,tags,
@@ -119,7 +125,7 @@ export async function media(account:number,id:string,res:ServerResponse){
 }
 
 export async function knowledge(account:number,action:string,data:any,res:ServerResponse,live:()=>boolean){
- if(['list','open','graph','cards','atlas','wiki-status','wiki-run','wiki-config'].includes(action))await ensureDiscovery(account)
+ if(['list','open','graph','cards','atlas','wiki-status','wiki-run','wiki-config','wiki-command'].includes(action))await ensureDiscovery(account)
  if(action==='wiki-note'){
   fields(data,'id version')
   const id=uuid(data.id),ver=version(data.version)

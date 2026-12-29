@@ -51,6 +51,7 @@ export async function initKnowledge(){
    CREATE INDEX IF NOT EXISTS kb_incoming ON lab.kb_links(account,dst,src);
    ALTER TABLE lab.kb_settings ADD COLUMN IF NOT EXISTS curator jsonb NOT NULL DEFAULT '{}';
    ALTER TABLE lab.kb_files ADD COLUMN IF NOT EXISTS wiki_ready boolean;
+   ALTER TABLE lab.kb_files ADD COLUMN IF NOT EXISTS wiki_read boolean NOT NULL DEFAULT false;
    ALTER TABLE lab.kb_files ADD COLUMN IF NOT EXISTS discovery jsonb;
    ALTER TABLE lab.kb_files ADD COLUMN IF NOT EXISTS ignored uuid[] NOT NULL DEFAULT '{}';
    CREATE INDEX IF NOT EXISTS kb_unindexed ON lab.kb_files(account) WHERE kind='md' AND discovery IS NULL;
@@ -62,6 +63,7 @@ export async function initKnowledge(){
     PRIMARY KEY(account,id)
    );
    CREATE INDEX IF NOT EXISTS kb_wiki_recent ON lab.kb_wiki_runs(account,at DESC);
+   ALTER TABLE lab.kb_wiki_runs ADD COLUMN IF NOT EXISTS origin text;
    CREATE TABLE IF NOT EXISTS lab.kb_wiki_cards(
     account integer NOT NULL, src uuid NOT NULL, version int NOT NULL, run uuid NOT NULL,
     category text NOT NULL, summary text NOT NULL, tags text[] NOT NULL, topics jsonb NOT NULL,

@@ -85,6 +85,7 @@ export async function saveFile(c:PoolClient,account:number,note:ReturnType<typeo
  if(note.kind==='md'&&old.path===note.path&&old.unchanged)return {id,version:old.version,path:old.path,kind:old.kind}
  const index=note.kind==='md'?discover(note.path,note.body,note.properties):null
  const {rows}=await c.query(`UPDATE lab.kb_files SET path=$3,key=$4,body=$5,aliases=$6,tags=$7,properties=$8,refs=$9,
+   wiki_read=wiki_read OR EXISTS(SELECT 1 FROM lab.kb_wiki_cards WHERE account=$1 AND src=$2 AND digest IS NOT NULL),
    version=version+1,updated=clock_timestamp(),wiki_ready=$11,discovery=$12 WHERE account=$1 AND id=$2 AND version=$10 RETURNING id,version,path,kind`,
   [account,id,note.path,fold(note.path),note.body,note.aliases,note.tags,note.properties,note.refs,version,!!index?.parts,index])
  ensure(rows.length,'文件有更新，请重新打开。',409)
