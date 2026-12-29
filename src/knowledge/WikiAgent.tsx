@@ -176,7 +176,7 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
     remember(controls,{op:plan.op,text,reply:plan.op==='wikiOne'?'已选中当前笔记，请确认精读范围。':'已打开知识库整理设置。'})
     return
    }
-   const result=await execute(plan,service,p,model)
+   const result=await execute(plan,service,p)
    if(!live())return
    const query=plan.op==='find'?plan.query:plan.op==='tool'&&plan.name==='clearSearch'?'':undefined
    remember(controls,{op:plan.op,text,reply:result.reply,model,share:enabled?controls.revision:undefined,query},result.choices,result.back)

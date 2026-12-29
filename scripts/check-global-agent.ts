@@ -110,6 +110,19 @@ assert.equal(activeChoices({...session,page:{...page,query:'new'}}),undefined)
 assert.equal(activeChoices({...session,page:{...page,items:[{id:'other',label:'other'}]}}),undefined)
 assert.equal(activeChoices({...session,page:{...page,editing:true}}),undefined)
 assert.ok(parseContext(context))
+assert.equal(context.rain,0)
+assert.equal(context.snow,0)
+const wet=defaultScene()
+wet.weather=[{kind:'rain',amount:1.62,size:1.15,flow:1,tint:'#00bbcc'},{kind:'snow',amount:.56,size:.83,flow:.4,tint:''}]
+const climate=modelContext(page,session,wet,sanitizeLayout(null))
+assert.equal(climate.rain,4)
+assert.equal(climate.snow,2)
+assert.deepEqual(parseContext(climate),climate)
+assert.doesNotMatch(JSON.stringify(climate),/flow|size|tint|00bbcc/)
+for(const unknown of [-1,.2,6,'3',{},null,true]){
+ assert.equal(parseContext({...context,rain:unknown}),null)
+ assert.equal(parseContext({...context,snow:unknown}),null)
+}
 for(const invalid of [null,{...context,page:'admin'},{...context,body:'text'},{...context,history:[{question:'q',operation:'delete'}]},
  {...context,history:Array(5).fill({question:'q',operation:'reply'})},{...context,count:-1},{...context,transparency:120}])assert.equal(parseContext(invalid),null)
 for(const valid of [{op:'find',area:'library',display:'list',query:'会议'},{op:'select',index:2,section:'journal'},{op:'describe',index:2},

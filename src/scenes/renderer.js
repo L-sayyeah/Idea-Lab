@@ -1,3 +1,5 @@
+import {fallRate, particleCount} from "./weatherDrawing.ts"
+
 // Procedural Canvas 2D scenes. Each mount owns its buffers, observers, handlers
 // and animation frame. Static scenery is cached until its inputs change.
 export function mountScene(world, canvas, initial) {
@@ -1417,8 +1419,11 @@ export function mountScene(world, canvas, initial) {
     const rain=state.weather.find(p=>p.kind==="rain"),snow=has("snow");
     if(rain||snow){
       const day=state.scene==="pond"&&!night;
-      c.globalAlpha=day?(rain?.28+rain.amount*.086:.29):state.scene==="lake"?.045:.085;
-      c.fillStyle=ramp(c,0,0,w*.32,h,snow?["#7e9fbd","#446799","#3c5c88"]:["#3b5771","#234a6b","#10314e"]);c.fillRect(0,0,w,h);
+      const strength=rain?.amount||0;
+      c.globalAlpha=day ? (rain ? .2+strength*.135+(snow?.07:0) : .29)
+        : (state.scene==="lake"?.038:.06)+strength*.026;
+      const cloud=snow&&!rain?["#7e9fbd","#446799","#3c5c88"]:["#3b5771","#234a6b","#10314e"];
+      c.fillStyle=ramp(c,0,0,w*.32,h,cloud);c.fillRect(0,0,w,h);
       c.globalAlpha=1;
     }
     c.restore();
@@ -1495,7 +1500,10 @@ export function mountScene(world, canvas, initial) {
   function fall(layer){
     const kind=layer.kind,c=pen,form=shapes[kind],color=layer.tint||form.color;
     const area=clamp(w*h/487000,.59,1.75);
-    const count=Math.min(Math.floor(502/Math.sqrt(state.weather.length)),Math.round(form.rate*area*layer.amount));
+    const count=particleCount(kind,form.rate,layer.amount,area,state.weather.length);
+    const weight=kind==="rain"?sqrt(layer.amount):1;
+    const mixed=kind==="rain"&&has("snow");
+    const rainContrast=(mixed?1.18:1)*(state.scene==="pond"&&!night?1.12:1);
     const z=scale,span=w+54,offset=Object.keys(shapes).indexOf(kind)*51,seconds=elapsed[kind];
     c.save();c.lineCap="round";
     for(let j=0;j<count;j++){
@@ -1512,14 +1520,15 @@ export function mountScene(world, canvas, initial) {
         const tilt=(gust*.34-.078+.018*sin(clock*.73)+.014*sin(p.phi));
         const hitX=mod((p.v*19.9+p.phi+cycle*.381966)*span+drift*.15,span)-27;
         if(u<fallTime){
-          const y=u*speed-27,len=z*(7+19*d)*layer.size*p.k;
+          const y=u*speed-27,len=z*(7+20*d)*layer.size*p.k*((mixed?.84:.72)+.38*weight);
           const x=mod(hitX+tilt*(y-landing)+27,span)-27;
-          c.globalAlpha=clamp((.13+.44*d)*(.7+.3*p.u),0,1);
-          c.strokeStyle=d>.62?ramp(c,x,y,x-tilt*len,y-len,[color,color+"10"]):color;c.lineWidth=.48+d*.98;
+          c.globalAlpha=clamp((.18+.51*d)*(.7+.3*p.u)*(.76+.32*weight)*rainContrast,0,.92);
+          c.strokeStyle=d>.62?ramp(c,x,y,x-tilt*len,y-len,[color,color+"10"]):color;
+          c.lineWidth=(.53+d)*(.72+.34*weight);
           c.beginPath();c.moveTo(x,y);c.lineTo(x-tilt*len,y-len);c.stroke();
-          if(d>.82)ellipse(c,x,y,.76,1.25,0,"#f3feff");
+          if(d>.82)ellipse(c,x,y,.76*layer.size,1.25*layer.size,0,"#f3feff");
         }else if(splashes){
-          const k=(u-fallTime)/.69,rx=z*(1+23*pow(k,.69))*(.57+d*.54),ratio=wet?.65:.24;
+          const k=(u-fallTime)/.69,rx=z*(1+23*pow(k,.69))*(.57+d*.54)*layer.size,ratio=wet?.65:.24;
           c.globalAlpha=.9*pow(1-k,1.62);c.strokeStyle=color;c.lineWidth=.75+d*.7;
           c.beginPath();c.ellipse(hitX,landing,rx,rx*ratio,0,0,tau);c.stroke();
           if(k<.42){
@@ -1759,7 +1768,9 @@ export function mountScene(world, canvas, initial) {
       clock+=dt*state.drift;
       gust=approach(gust,state.wind,3.6,dt);
       breeze+=dt*state.drift*(gust*74+7*sin(clock*.69)+4*sin(clock*1.27));
-      for(const layer of state.weather)elapsed[layer.kind]+=dt*state.drift*layer.flow;
+      for(const layer of state.weather){
+        elapsed[layer.kind]+=dt*state.drift*layer.flow*fallRate(layer.kind,layer.amount);
+      }
       if(state.motif){
         markTime+=dt*state.motif.rate;
         const aimAt=pointer&&pointer.end>t?pointer:{x:w*(w<460?.57:.56),y:h*(w<460?.548:.47)};

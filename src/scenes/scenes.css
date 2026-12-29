@@ -192,6 +192,15 @@
 .il .scene-panel input:disabled{cursor:default}
 .il .scene-panel .scene-slider{justify-content:space-between;gap:12px;min-height:35px;font-size:13px}
 .il .scene-slider output{font-variant-numeric:tabular-nums;text-align:right;min-width:42px}
+.il .scene-precipitation{border-top:1px solid var(--rule);padding:7px 0 13px}
+.il .scene-weather-title{display:flex;align-items:center;justify-content:space-between;font-weight:550}
+.il .scene-weather-title button{color:var(--accent);min-height:28px;font-size:12px;font-weight:500;padding:0 4px}
+.il .scene-weather-title button:hover{text-decoration:underline}
+.il .scene-intensity{display:grid;grid-template-columns:18px .73fr 1.35fr repeat(4,1fr);gap:2px;align-items:center;margin-top:4px;color:var(--low)}
+.il .scene-intensity button{font-size:12px;white-space:nowrap;min-height:32px;padding:0;border:1px solid transparent}
+.il .scene-intensity button:hover{background:var(--base)}
+.il .scene-intensity button[aria-pressed=true]{color:var(--ink);background:var(--base);border-color:var(--rule);font-weight:600}
+.il .scene-intensity button[aria-pressed=true]:not(:first-of-type){color:var(--accent);border-color:currentColor}
 .il .scene-panel .scene-adjust{border-block:1px solid var(--rule)}
 .il .scene-adjust[open]{padding-bottom:12px}
 .il .scene-adjust label:not(.scene-slider){margin-right:18px}
@@ -199,7 +208,7 @@
 .il .scene-panel summary::-webkit-details-marker{display:none}
 .il .scene-panel summary small{margin-left:auto;color:var(--low);font-size:12px;font-weight:400;max-width:63%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .il .scene-adjust[open] summary svg{transform:rotate(180deg)}
-.il .scene-weather{gap:6px;margin-top:7px}
+.il .scene-weather{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:7px}
 .il .scene-weather button{font-size:12px;border:1px solid var(--rule);min-height:30px}
 .il .scene-weather button[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--base)}
 .il .scene-panel .scene-clear{margin-top:10px;min-height:24px;font-size:12px}
@@ -218,7 +227,8 @@
   .il .scene-bar{gap:6px}
 }
 @media(max-width:360px){
-  .il .scene-modes button svg{display:none}
+  .il .scene-modes button svg,.il .scene-intensity svg{display:none}
+  .il .scene-intensity{grid-template-columns:.75fr 1.4fr repeat(4,1fr)}
   .il .scene-panel footer button{padding-inline:8px}
   .il .scene-scope small{display:none}
 }

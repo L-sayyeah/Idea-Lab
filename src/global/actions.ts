@@ -174,7 +174,7 @@ export async function decide(text:string,s:Services,forceModel=false){
  return {plan,p:session.slot.read()!,enabled,model:true}
 }
 
-export async function execute(plan:LocalPlan,s:Services,p:AgentPage,model=false):Promise<Result>{
+export async function execute(plan:LocalPlan,s:Services,p:AgentPage):Promise<Result>{
  const old=place(p),choices=activeChoices(s.session)
  const previous=(page:AgentPage)=>JSON.stringify(place(page))!==JSON.stringify(old)?old:undefined
  if(plan.op==='reply')return {reply:plan.text,choices}
@@ -182,12 +182,7 @@ export async function execute(plan:LocalPlan,s:Services,p:AgentPage,model=false)
   s.session.appearance(plan.value)
   return {reply:'已打开'+styles[plan.value].name+'风格预览，请确认后保存。',close:true}
  }
- if(plan.op==='scene'){
-  if(!s.scenes.command(model?'/场景 '+plan.command:plan.command)){
-   if(!s.scenes.command('/场景 '+plan.command))fail('没有识别这个场景。')
-  }
-  return {reply:'已交给背景面板处理。',close:true}
- }
+ if(plan.op==='scene')return s.scenes.runCommand(plan.command)
  if(plan.op==='back'){
   const target=s.session.thread.back||fail('本次对话还没有上一个页面。可以说「回创意库」。')
   p=await visit(s,p,target.page)

@@ -1,7 +1,8 @@
-import type { Scene, SceneLayout, SceneAction } from './settings'
+import type { Scene, SceneLayout, SceneAction, Precipitation } from './settings'
 
 export type SceneRequest = {
   settings?: Scene | null
+  weatherFocus?: Precipitation[]
   layout?: SceneLayout
   action?: SceneAction
   desktop?: boolean
@@ -9,4 +10,4 @@ export type SceneRequest = {
   undo?: boolean
 }
 
-export function parseScene(raw: string, current: Scene, layout: SceneLayout, project?: boolean): SceneRequest | null
+export function parseScene(raw: string, current: Scene, layout: SceneLayout, project?: boolean, focus?: Precipitation[]): SceneRequest | null

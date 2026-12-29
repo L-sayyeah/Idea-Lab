@@ -49,7 +49,7 @@ export function Conversation({spirit,busy,ask,compact}:Props){
   {settings&&<div className="gw-settings">
    {model&&preferences?<>
     <strong>{localProvider(model.provider)?'本机':'外部'} · {providers[model.provider].title} / {model.model}</strong>
-    <p>本地没听懂时，把本句、页面类型与数量、开启后最近 4 轮提问及模型答复交给该模型。不会自动附上文件名、笔记或日志正文。每次调用消耗 1 次额度，今日已用 {preferences.used}/{preferences.limit} 次。</p>
+    <p>本地没听懂时，把本句、页面类型与数量、背景和雨雪档位、开启后最近 4 轮提问及模型答复交给该模型。不会自动附上文件名、笔记或日志正文。每次调用消耗 1 次额度，今日已用 {preferences.used}/{preferences.limit} 次。</p>
     <p>模型可切换页面、调整背景、查找或预填草稿。进入项目、刷新页面或清空对话会关闭此授权。</p>
    </>:<p>搜索、跳转和调整背景可以直接用。配置模型后，可让它理解更复杂的话，也可以直接提问。</p>}
    <button type="button" className="il-link" disabled={!!busy} onClick={toggle}>{enabled?'关闭模型理解':model?'本次会话开启':'配置 AI 模型'}</button>

@@ -1,8 +1,10 @@
 import { defaultScene, sanitizeScene as valid, sanitizeMotif as validateMotif } from './settings.ts'
+import { weatherText } from './weatherIntent.ts'
+import { adjustPrecipitation, isPrecipitation as wet, precipitationPlan } from './precipitation.ts'
 
 // This parser outputs bounded drawing data. It has no access to the DOM,
 // the network, project files or model tools. Parsing failure changes nothing.
-export function parseScene(raw, state, layout, project = false) {
+export function parseScene(raw, state, layout, project = false, focus = []) {
   const result = {}
   const change = value => { result.settings = value === null ? null : valid(value) }
   const setScene = name => ({...defaultScene(name), paused:state.paused, count:state.count})
@@ -38,21 +40,22 @@ export function parseScene(raw, state, layout, project = false) {
     return colors.find(([re])=>re.test(text))?.[1]||"";
   }
   function compose(v,raw){
-    const text=raw.replace(/流星雨/g,"流星").replace(/(花瓣|樱花|桃花|星星|落花|枫叶|泡泡)雨/g,"$1").replace(/樱吹雪/g,"樱花");
+    const text=weatherText(raw);
     const clauses=text.split(/[,，。!！;；、]+/);
     const swap=text.match(/([^,，。]{1,14})(?:换成|改成|变成|换为|改为|转成|转为|变为|变作)(.+)/);
-    const kinds=Object.keys(words).filter(k=>words[k].test(text)&&!(swap&&words[k].test(swap[1])&&!words[k].test(swap[2])&&Object.values(words).some(re=>re.test(swap[2]))));
-    const precipitation=kinds.includes("rain")||kinds.includes("snow")||kinds.includes("hail");
+    const plan=precipitationPlan(text,v.weather,focus);
+    const kinds=Object.keys(words).filter(k=>!wet(k)&&words[k].test(text)&&!(swap&&words[k].test(swap[1])&&!words[k].test(swap[2])&&Object.values(words).some(re=>re.test(swap[2]))));
+    for(const {kind} of plan.steps)if(!kinds.includes(kind))kinds.push(kind);
     const sunset=/落日|夕阳|晚霞|傍晚|黄昏|日落|暮色|橙红色的天空/.test(text);
     const lake=/山谷|小木屋|雪湖|雪景|雪山|雪夜|雪乡|雪村|雨夜|雪林|山湖|山间|湖面|湖边|湖中|湖畔|木屋|小屋|小木房|房子|松林|山林|山水|冬日|冬天/.test(text);
     const other=/池塘|鱼池|荷塘|池水|星空|夜空|森林|萤火|锦鲤池|水池|星河|银河/.test(text);
     const replace=/切成|换成|换为|改成|改为|切换到|变成|变为|转为|转成|变作|只留|只要|只下|换个/.test(text);
     const createScene=/生成|做一?个|设计|新场景|场景|画面|背景|主题|整片|整个页面|来一幅|雨天|雪天/.test(text);
     const keep=/保留|留下|基础上|不变|上面|这里|叠加|不换|不要改|当前|原来/.test(text);
-    const dropAll=/天气放晴|天晴|放晴|停雨停雪|清空特效|去掉所有特效|关闭天气|取消天气|关闭雨雪|雨雪都停|雨雪停|恢复晴天|特效全关/.test(text);
+    const dropAll=/清空特效|去掉所有特效|特效全关/.test(text);
     let changed=false;
     if(!other&&!keep&&(lake||sunset||(/夜晚|白天/.test(text)&&v.scene==="lake")||
-       (precipitation&&(createScene||!v.weather.length&&replace)&&!(/别|不要|关闭|移除/.test(text))))){
+       (kinds.includes("hail")&&(createScene||!v.weather.length&&replace)&&!(/别|不要|关闭|移除/.test(text))))){
       if(v.scene!=="lake"){
         const prev=v;v=setScene("lake");
         if(/鱼|锦鲤/.test(text)){v.fish=prev.fish;v.count=prev.count;v.gold=prev.gold}
@@ -67,57 +70,68 @@ export function parseScene(raw, state, layout, project = false) {
       v.weather=[];v.wind=0;v.drift=1;
       return {v,changed:true,kinds};
     }
+    if(plan.clear){
+      v.weather=v.weather.filter(p=>!wet(p.kind)&&p.kind!=="hail");changed=true;
+    }
     if(/无风|风停|别吹|不要风|风关|取消风|没有风|不刮风|垂直/.test(text)){v.wind=0;changed=true}
     else if(/向左|往左|朝左|右往左|自右向左|从右边|向右|往右|朝右|左往右|自左向右|从左边|有风|微风|刮风|斜着|风大|风再大|风小|风再小|强风|大风|狂风|暴风|飘斜/.test(text)){
       const left=/向左|往左|朝左|从右边/.test(text),right=/向右|往右|朝右|从左边/.test(text);
       const n=/微风|轻轻|小风/.test(text)?.39:/风再?小/.test(text)?Math.abs(v.wind)*.55:/强风|大风|狂风|暴风|风再?大/.test(text)?1.69:.92;
       v.wind=(left?-1:right?1:Math.sign(v.wind)||1)*n;changed=true;
     }
-    if(!kinds.length&&v.weather.length&&!/鱼|鲤|星空|萤火|风|流星|亮度/.test(text)){
+    if(!plan.clear&&!kinds.length&&v.weather.length&&!wet(v.weather.at(-1).kind)&&!/鱼|鲤|星空|萤火|风|流星|亮度/.test(text)){
       if(/密|稀|多一点|少一点|大一点|小一点|大些|小些|飘快|飘慢|升起|升上|向上|向下|下落|落下|去掉|停了吧|大点|小点/.test(text)||hue(text)){
         kinds.push(v.weather.at(-1).kind);
       }
     }
-    if(replace&&kinds.length&&!keep&&!/金鱼|锦鲤|速度|颜色|鱼变/.test(text)&&!hue(text)){
+    if(replace&&kinds.length&&!plan.steps.length&&!keep&&!/金鱼|锦鲤|速度|颜色|鱼变/.test(text)&&!hue(text)){
       v.weather=v.weather.filter(p=>kinds.includes(p.kind));
     }
-    if(precipitation&&!keep&&!/再加|叠|一起|同时|也|又|还要|加上|加点|增加|混合|同下|别|停|不要|去掉|取消|关闭/.test(text)){
-      if(lake||replace||createScene||/下[点场一小大起个些毛鹅]{0,4}(?:雨|雪|冰雹)|一场|暴风雪|暴雨|改下|^([小大暴]?[雨雪]|飘雪|冰雹)$/.test(text)){
-        v.weather=v.weather.filter(p=>!["rain","snow","hail"].includes(p.kind)||kinds.includes(p.kind));
+    if(plan.exclusive){
+      // Replace the precipitation in its own slot, preserving other overlays.
+      const target=plan.exclusive,old=v.weather.find(p=>wet(p.kind)&&p.kind!==target);
+      if(old&&!v.weather.some(p=>p.kind===target)){
+        Object.assign(old,{kind:target,amount:1,size:1,flow:1,tint:""});
       }
+      v.weather=v.weather.filter(p=>!wet(p.kind)||p.kind===target);
     }
-    for(const kind of kinds){
+    const edits=[...kinds.filter(k=>!wet(k)).map(kind=>({kind})),...plan.steps];
+    for(const {kind,mods:scoped,off:stop} of edits){
+      if(wet(kind)&&plan.exclusive&&kind!==plan.exclusive)continue;
       const token=words[kind],re=token.source;
       const command=clauses.find(str=>token.test(str))||text;
       const off=new RegExp("(停掉|不要|不想要|去掉|撤掉|关掉|取消|关闭|去除|拿掉|别再|不再|别|没有|停|停止|移除|不下|不飘)(再|继续|下|飘|有|这些|所有|一点|全部|掉|的|小|大|点|了|落){0,4}("+re+")|("+re+")(花|滴|水|点|都|先|可以|也|快|给我|就|先把|特效){0,3}(停|关掉|去掉|不要|关闭|取消|移除|没了|别下|别飘)","i");
-      if(off.test(command)||(!token.test(text)&&/去掉|停了吧/.test(text))){
+      if(wet(kind)?stop:off.test(command)||(!token.test(text)&&/去掉|停了吧/.test(text))){
         v.weather=v.weather.filter(p=>p.kind!==kind);changed=true;continue;
       }
       let layer=v.weather.find(p=>p.kind===kind);
       if(!layer){
-        if(v.weather.length===4)v.weather.shift();
+        if(v.weather.length===4){
+          const index=v.weather.findIndex(p=>!kinds.includes(p.kind));
+          v.weather.splice(Math.max(0,index),1);
+        }
         layer={kind,amount:1,size:1,flow:1,tint:""};v.weather.push(layer);
       }
       let mods=kinds.length>1?command:clauses.filter(s=>!(/鱼|鲤/.test(s)&&!token.test(s))&&!(/风/.test(s)&&!token.test(s))).join("");
+      if(scoped)mods=scoped;
       if(!mods)mods=command;
       if(kind==="snow"&&v.scene==="lake")v.winter=true;
-      const wet=kind==="rain"||kind==="snow";
-      if(wet&&/暴雨|暴雪|暴风雪|倾盆|瓢泼|大到暴|特大|狂风|鹅毛大雪/.test(mods)){
-        layer.amount=2.32;layer.size=1.31;
-        if(!v.wind&&!/垂直|无风|风停/.test(text))v.wind=-.95;
-      }else if(/大雪|大雨|大点的|大一点的|纷飞|满天|漫天|满屏|很多|浓密|雪夜/.test(mods)){
+      if(wet(kind)){
+        adjustPrecipitation(layer,mods);
+      }else if(/大点的|大一点的|纷飞|满天|漫天|满屏|很多|浓密/.test(mods)){
         layer.amount=1.62;layer.size=1.15;
-      }else if(/小雨|小雪|细雨|毛毛雨|零星|星星点点|稀稀|一点点|少量|飘一点|小小的/.test(mods)){
+      }else if(/零星|星星点点|稀稀|一点点|少量|飘一点|小小的/.test(mods)){
         layer.amount=.56;layer.size=.83;
       }else if(/稀|少些|少一点|少点|少一半|小一点|小点|小些|小一半|小一档|小一些|变小|减小|调小|减弱|轻一些/.test(mods)){
         layer.amount*=.53;layer.size*=.92;
       }else if(/密|多些|多点|多一点|更多|多下|大些|大点|大一点|大一些|再大|变大|调大|强一些|加大|再猛|猛点/.test(mods)){
         layer.amount*=1.73;layer.size*=1.09;
       }
-      if(!wet&&/大颗|大号|大朵|更大|大的|放大|大气泡/.test(mods))layer.size*=1.63;
-      if(!wet&&/细小|小颗|小号|小气泡|细碎|缩小/.test(mods))layer.size*=.67;
+      if(!wet(kind)&&/大颗|大号|大朵|更大|大的|放大|大气泡/.test(mods))layer.size*=1.63;
+      if(!wet(kind)&&/细小|小颗|小号|小气泡|细碎|缩小/.test(mods))layer.size*=.67;
       const factor=mods.match(/(\d+(?:\.\d+)?)倍(?:速)?/);
-      if(factor)layer.flow=Math.sign(layer.flow)*Number(factor[1]);
+      if(/正常速度|原速/.test(mods))layer.flow=Math.sign(layer.flow);
+      else if(factor)layer.flow=Math.sign(layer.flow)*Number(factor[1]);
       else if(/缓缓|慢|减速|轻柔|慢速|半速|轻轻|缓慢/.test(mods))layer.flow*=mods.includes("半")?.5:.66;
       else if(/快|加速|迅速/.test(mods))layer.flow*=1.46;
       if(kind==="hail"){
@@ -134,6 +148,7 @@ export function parseScene(raw, state, layout, project = false) {
       else if(/原色|默认色/.test(mods))layer.tint="";
       changed=true;
     }
+    if(plan.clear||plan.steps.length)result.weatherFocus=plan.focus.filter(k=>v.weather.some(p=>p.kind===k));
     return {v,changed,kinds};
   }
   function tryMotif(input){
@@ -184,7 +199,7 @@ export function parseScene(raw, state, layout, project = false) {
       return true
     }
     if (/跟随全局|和全局一样|恢复全局/.test(text) && project) {change(null);return true}
-    if (/^(?:不要|关掉|关闭|取消|隐藏)(?:所有)?(?:下雨|下雪|雨|雪|冰雹|花瓣|落叶|气泡)(?:效果|特效)?$/.test(text)) {
+    if (/^(?:不要|关掉|关闭|取消|隐藏)(?:所有)?(?:冰雹|花瓣|落叶|气泡)(?:效果|特效)?$/.test(text)) {
       const next=valid(state)
       next.weather=next.weather.filter(layer=>!words[layer.kind].test(text))
       change(next);return true
@@ -269,13 +284,13 @@ export function parseScene(raw, state, layout, project = false) {
       v.agility=1.55;v.fish=true;applied=true;
     }else if(/悠闲|慵懒|懒洋洋|安静一点|安静点/.test(text)&&v.fish){v.agility=.65;applied=true}
     else if(rate&&!layerOnly){v.pace=Number(rate[1]);applied=true}
-    else if(/正常速度|原速|正常游/.test(text)){v.pace=1;v.agility=1;v.weather.forEach(p=>p.flow=Math.sign(p.flow));applied=true}
+    else if(!layerOnly&&/正常速度|原速|正常游/.test(text)){v.pace=1;v.agility=1;v.weather.forEach(p=>p.flow=Math.sign(p.flow));applied=true}
     else if(!layerOnly&&/慢|缓|安静|轻柔|减速|放松|半速|慢悠悠|速度降低/.test(text)){v.pace*=text.includes("半")?.5:.65;applied=true}
     else if(!layerOnly&&/快|加速/.test(text)){v.pace*=1.4;applied=true}
     if(/亮一点|更亮|亮些|亮度提高|调亮|浅一点|明亮|淡一点|亮点/.test(text)){v.light+=.18;applied=true}
     if(/暗|深一点|深蓝|低调|夜色|深色/.test(text)){v.light-=.2;applied=true}
-    if(/暂停|别动|静止|不要动|定格/.test(text)||(!fx.kinds.length&&/停下|停一下|停止/.test(text))){v.paused=true;applied=true}
-    else if(/继续|动起来|播放|动一动|恢复动效|开始动|再动/.test(text)){v.paused=false;applied=true}
+    if(!layerOnly&&/暂停|别动|静止|不要动|定格|停下|停一下|停止/.test(text)){v.paused=true;applied=true}
+    else if(!layerOnly&&/继续|动起来|播放|动一动|恢复动效|开始动|再动/.test(text)){v.paused=false;applied=true}
     const groupLights=v.scene==="glow"&&!fish&&/聚过来|集合|聚拢|飞过来|聚集/.test(text);
     if(groupLights){applied=true;v.classic=false}
     const lure=!groupLights&&/投喂|喂鱼|喂食|聚过来|集合|聚拢|鱼食|撒饵|喂一下|投食|来吃饭/.test(text);

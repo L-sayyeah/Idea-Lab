@@ -1,7 +1,9 @@
+import {intensityNames} from '../scenes/settings.ts'
+import {isWeatherCommand} from '../scenes/weatherIntent.ts'
 import {isSceneCommand} from '../scenes/intent.ts'
 import {areaFor,type Area,type Filter,type LocalPlan,type ModelContext,type Ordinal,type Page,type Section} from './plan.ts'
 
-export type Hints=Pick<ModelContext,'page'|'selected'|'mode'|'transparency'|'results'|'scene'>&{
+export type Hints=Pick<ModelContext,'page'|'selected'|'mode'|'transparency'|'results'|'scene'|'rain'|'snow'>&{
  last?:{op:string;reply:string};query?:string;labels?:string[]
 }
 const tool=(name:Extract<LocalPlan,{op:'tool'}>['name']):LocalPlan=>({op:'tool',name})
@@ -128,6 +130,12 @@ export function localIntent(raw:string,ctx:Hints):LocalPlan|null{
  if(/^(?:你|这儿|这里)?(?:能否|可以|能|是否支持|能不能|支持)(?:帮我)?(?:定时|自动|每天|每日)?整理(?:笔记|知识库|文档|文件)?(?:吗|呢)?[?？。]*$/.test(raw.trim()))return reply('可以。说「每天晚上 9 点整理新文件」后，首次需要确认模型、目录和每日额度。没有待处理的新文件时会跳过。')
  if(/^(?:在)?(?:这个页面|这个界面|这页|当前页面|这里|这儿|当前页)(?:里|上)?(?:我|你|我们)?(?:能|可以|能帮我|可以帮我|能帮|能够|能不能|到底能)(?:干|做|操作|干点|做点)?(?:什么|啥|哪些事|些什么|些啥|哪些操作)$/.test(word))return tool('help')
  if(/^(?:我)?(?:现在|目前)?(?:正在|在)?(?:编辑|浏览|看)(?:的)?(?:是什么|什么|哪篇|哪一篇)$/.test(word))return tool('overview')
+ if(/^(?:看一下|看看|查看|当前|现在|告诉我|显示一下|这里|背景|的|是)*(?:天气效果|雨雪强度|雨雪档位|雨量|雪量|什么雨|什么雪|下的什么雨|下的什么雪|下的多大雨|下的多大雪|下多大雨|下多大雪)(?:是多少|有多大|多大|几档|是什么|怎么样)?$/.test(word)){
+  const levels=[ctx.rain&&intensityNames.rain[ctx.rain-1],ctx.snow&&intensityNames.snow[ctx.snow-1]].filter(Boolean)
+  return reply((levels.length?'当前背景是'+levels.join('和')+'。':'当前背景没有开启雨雪。')+(ctx.mode==='focus'?'专注模式下背景已隐藏。':''))
+ }
+ if(/^(?:告诉我|教我|我想知道)?(?:怎么|如何|怎样)(?:让|调节?|设置|打开|开启|实现|切换|换成|调大|调小)?(?:背景|场景|画面|天气)?(?:下[大小中暴]?雨|下[大小中暴]?雪|雨[夹加]雪|雨雪|雨量|雪量|同时下雨)/.test(word))
+  return reply('直接说「下大雨」「换成小雨」或「大雨加小雪」。还可以说「雨小点，雪大点」「只停雨」。动态背景面板里也能分开选雨量和雪量。')
  if(/^(?:告诉我|教我|我想知道)?(?:怎么|如何|怎样)(?:切换?到|切换?成|换成|设置|打开|调整|更换)?(?:动态)?(?:背景|星空|锦鲤|萤火|下雪|下雨|场景)/.test(word))return reply('点精灵右上角的背景图标可选场景和显示方式，也可以直接说「换成星空」或「让池塘下小雨」。')
  if(/^(?:清空|清除|删除|忘掉|重置)(?:本次|这次|刚才的|我们的|聊天|当前|所有)*(?:对话|上下文|聊天记录|对话记录|历史消息)$/.test(word))return {op:'clearChat'}
  if(/^(?:打开|查看|看看|进入|配置|设置|切换|更改)?(?:模型设置|模型配置|AI模型|大模型设置|模型管理|配置模型|模型)$/i.test(word))return tool('models')
@@ -140,6 +148,7 @@ export function localIntent(raw:string,ctx:Hints):LocalPlan|null{
  const seed=draft(original.replace(/^在这里(?=新建|记|写|创建)/,''),ctx)
  if(seed&&!/^(?:如何|怎么|为什么)/.test(word))return seed
  if(/^(?:暂停|停止|关闭|停用|取消|不要再|先暂停)(?:每天|每日|定时|自动|知识库|后台|本次|当前|所有|全部|的)*(?:整理|整理任务|整理计划)(?:了)?$/.test(word))return {op:'wiki',command:raw}
+ if(isWeatherCommand(question,ctx.last?.op==='scene'))return {op:'scene',command:s}
  if(/^(?:不想|别|先别|不要|不必|无需|不用|暂不|不需要|先不要|别再|暂时不要|禁止|取消这次|算了|停一下)/.test(word))return reply('好的，保持当前页面和设置。')
  if(/^(?:有哪些|看看|找出|找一下|查看|列出|列一下|搜索|显示|哪些|还有哪些|当前|我的|知识库)(?:知识库|里|中|有|还有|哪些|那些|文件|笔记|是){0,5}(?:尚未|还没|没有|待|未)(?:整理|精读)(?:过|的|笔记|文件|资料|文档|列表){0,4}$/.test(word))return tool('unread')
  if(/^(?:删除|删掉|清空|覆盖|发布|上传|推送|提交|分享|发送|保存|修改权限|更改密码|把.+(?:删掉|删除|发布|归档|提交|发给|清空)|将.+(?:删掉|删除|发布|归档|提交|清空))/.test(word)&&!/^清空(?:全局|特效|页面)$/.test(word)&&!/保存后.*整理/.test(word))return reply('这项操作需要你在对应页面确认。我可以帮你先查找并打开目标。')
@@ -174,14 +183,13 @@ export function localIntent(raw:string,ctx:Hints):LocalPlan|null{
  if(/^(?:显示桌面|桌面模式|进入桌面|进入桌面模式|清空全局|隐藏所有页面|只看背景|隐藏页面|收起所有窗口)$/.test(word))return tool('desktop')
  if(ordinary.test(word))return {op:'visit',page:pageOf(word)||'library'}
  if(/^(?:让它|让背景|背景|再|更|稍微){0,4}透明(?:一点|点|一些|些)$/.test(word))return {op:'scene',command:'底色透明度'+Math.min(100,ctx.transparency+10)+'%'}
- if(/^(?:来点|来一?场|下点|下场|飘点|加点|加一?点|再来)(?:小|大)?[雨雪]$/.test(word))return {op:'scene',command:'下'+word.slice(-1)}
  if(/^(?:再|更|让它|将它|把它|稍微|稍稍|背景|把背景|调得|调|再调){0,4}(?:淡|浅|低调|弱|不明显|浓|明显|清楚|清晰|显眼)(?:一?点|一?些|点儿|一点点)$/.test(word)&&(ctx.mode==='background'||ctx.last?.op==='scene'||word.includes('背景'))){
   const sign=/浓|明显|清楚|清晰|显眼/.test(word)&&!word.includes('不明显')?1:-1
   return {op:'scene',command:'底色透明度'+Math.max(0,Math.min(100,ctx.transparency+10*sign))+'%'}
  }
  if(/^(?:撤销|撤回|改回去|恢复刚才的|还原|上一步)$/.test(word)&&ctx.last?.op==='scene')return {op:'scene',command:'撤销背景'}
  if(/^(?:再|给它|给我|加|多|补|增加|添|来|几|放|多放|多加|减|少|去掉|减少){1,5}几条(?:鱼)?$/.test(word)&&(ctx.last?.op==='scene'||ctx.scene==='pond'))return {op:'scene',command:/少|减|去掉/.test(word)?'减少3条鱼':'增加3条鱼'}
- if(!/创意|项目|搜|找|查|资料/.test(word)&&isSceneCommand(s,ctx.last?.op==='scene'))return {op:'scene',command:s}
+ if(!/创意|项目|搜|找|查|资料/.test(word)&&isSceneCommand(/[雨雪]/.test(word)?question:s,ctx.last?.op==='scene'))return {op:'scene',command:s}
  const selection=ordinal(word)
  if(selection!==undefined&&!/^(?:搜|查|找|查询)|然后|接着|再打开|[,，]|关于/.test(word)&&
     /^(?:打开|选|选中|选择|还是|就|我要|看|看看|再看|点开|进入|展开|换|换成|去|去看|读|继续|带我去|切到|跳到|是|帮我打开|看看其中的|其中的|这里的|刚才的|列表里|里面的|倒数|结果里|给我看|排在|那我看){0,4}(?:第|倒数|最后|头一|上一|下一|上面一|下面一|前一)/.test(word)){

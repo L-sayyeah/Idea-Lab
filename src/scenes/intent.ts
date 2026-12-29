@@ -1,9 +1,13 @@
+import {isWeatherCommand,weatherDiscussion} from "./weatherIntent.ts"
+
 // The project assistant also discusses software, graphics and files. Only
 // explicit ambience commands should bypass its normal conversation.
 export function isSceneCommand(raw: string, followUp = false) {
   const text = raw.normalize("NFKC").trim().replace(/\s+/g, "")
   if (!text || text.length > 240) return false
   if (/^\/(?:场景|背景|scene)/i.test(text)) return true
+  if (isWeatherCommand(text,followUp)) return true
+  if (weatherDiscussion(text)) return false
   if (/[?？]|怎么|如何|为什么|能否|是否|可不可以|是什么|分析|讨论|解释|设计方案|改进|问题|建议|原理|实现|代码|开发|需求|文档|任务|整理|知识|图谱|进度|启动|笔记|文件|日志|文章|总结|写一|写个|查找|查询|搜索|介绍|学习|计划|调研|调试|修复|提交|评审|接口|仓库|数据|天气预报|预报|明天|今天|昨天|预测|会下|下雨了|下雪了|[吗呢]$/.test(text)) return false
   if (/^(?:请|帮我|给我|切换到|进入|开启|打开|切换成|退出|关闭|取消|切到|换成|使用)*(?:动态背景|背景设置|场景设置|动态背景设置|显示桌面|桌面模式|沉浸模式|专注模式|背景模式|侧窗模式|页首模式|隐藏场景|关闭动效|暂停动效|继续播放动效|跟随全局|恢复全局|撤销背景|撤销场景|重置背景|背景|页首|侧窗|只看背景)[吧。!！]*$/.test(text)) return true
   if (/(?:只|仅)(?:在|让)?(?:显示|保留|露出)?(?:两侧|侧边|留白|空白|边缘)|(?:底色|卡片|背景|页面|底板)透明度|(?:设为|作为|当作|铺满)(?:页面|全局)?背景|(?:关闭|关掉|隐藏|取消|暂停|继续|恢复|撤销|显示|打开)(?:动态)?(?:背景|场景|动效|壁纸)|显示桌面/.test(text)) return true

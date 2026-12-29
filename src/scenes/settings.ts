@@ -10,7 +10,32 @@ export const placements = { background: "背景", banner: "页首", rail: "侧�
 export type SceneName = keyof typeof sceneNames
 export type Placement = keyof typeof placements
 export type WeatherKind = keyof typeof weatherNames
-type Weather = { kind: WeatherKind, amount: number, size: number, flow: number, tint: string }
+export type Weather = { kind: WeatherKind, amount: number, size: number, flow: number, tint: string }
+export type Precipitation = "rain" | "snow"
+
+// Existing preferences store physical values, including older custom amounts.
+// Derive labels without rewriting those values on load.
+export const intensityNames = {
+  rain: ["毛毛雨", "小雨", "中雨", "大雨", "暴雨"],
+  snow: ["零星飘雪", "小雪", "中雪", "大雪", "暴雪"]
+} as const
+const amounts = [.24, .56, 1, 1.62, 2.32]
+const sizes = [.64, .83, 1, 1.15, 1.31]
+
+export function intensityOf(amount: number) {
+  return amounts.reduce((best, value, i) =>
+    Math.abs(value - amount) < Math.abs(amounts[best] - amount) ? i : best, 0)
+}
+
+export function intensity(level: number) {
+  const i = Math.max(0, Math.min(amounts.length - 1, Math.round(level)))
+  return {amount: amounts[i], size: sizes[i]}
+}
+
+export function describeLayer({kind, amount}: Weather) {
+  return kind === "rain" || kind === "snow" ? intensityNames[kind][intensityOf(amount)] : weatherNames[kind]
+}
+
 type Motif = {
   shape: "star" | "polygon" | "text", glyph: string, tips: number, tone: string,
   motion: keyof typeof motions, rate: number, size: number, count: number, reverse: boolean
@@ -104,7 +129,7 @@ export function describeScene(scene: Scene) {
     : scene.scene === "pond" ? scene.fish ? scene.gold ? "金鱼" : "锦鲤" : "清池"
     : scene.scene === "glow" && scene.classic ? "经典萤火" : sceneNames[scene.scene]
   return [
-    name, scene.fish ? scene.count + " 尾" : "", ...scene.weather.map(layer => weatherNames[layer.kind]),
+    name, scene.fish ? scene.count + " 尾" : "", ...scene.weather.map(describeLayer),
     scene.motif && motions[scene.motif.motion], scene.paused && "已暂停"
   ].filter(Boolean).join(" · ")
 }

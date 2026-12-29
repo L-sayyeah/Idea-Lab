@@ -30,11 +30,17 @@ function CommandInput({busy,ask,spirit,compact=false}:Pick<Props,'busy'|'ask'|'s
  </form>
 }
 type CompactProps=Omit<Props,'visit'|'state'|'spirit'>&{spirit:Controls;state:WikiStatus|null;expand:()=>void;close:()=>void;daily:()=>void;retry:()=>void;error:string}
-function suggestionsFor(spirit:Controls){
+function suggestionsFor(spirit:Controls,scene:ReturnType<typeof useScenes>['scene']){
  const last=spirit.thread.turns.at(-1)
  const p=spirit.page,choices=activeChoices(spirit)
  if(!p||!last||last.op==='wiki'||last.op==='wikiOne')return []
- if(last.op==='scene')return ['再慢一点','只在留白处显示','撤销背景']
+ if(last.op==='scene'){
+  const rain=scene.weather.find(p=>p.kind==='rain'),snow=scene.weather.find(p=>p.kind==='snow')
+  if(rain&&snow)return ['雨小点雪大点','只停雨','撤销背景']
+  if(rain)return [rain.amount>=1.62?'换成小雨':'下大雨','再加点雪','撤销背景']
+  if(snow)return [snow.amount>=1.62?'换成小雪':'下大雪','再加点雨','撤销背景']
+  return ['再慢一点','只在留白处显示','撤销背景']
+ }
  if(p.editing)return ['我能做什么','查看进度']
  if(choices?.related&&choices.items.length)return ['打开第一个','这篇的图谱','这篇的卡片']
  if(p.page==='notes'&&p.file&&(last.op==='select'||choices?.cursor!==undefined||last.op==='tool'))return ['这篇讲了什么','相关笔记','本篇图谱']
@@ -53,7 +59,7 @@ export function StandaloneCommands({busy,ask,spirit}:Pick<Props,'busy'|'ask'>&{s
 }
 export function SpiritCommands({state,busy,ask,turn,setup,spirit,expand,close,daily,retry,error}:CompactProps){
  const scenes=useScenes()
- const follow=suggestionsFor(spirit)
+ const follow=suggestionsFor(spirit,scenes.scene)
  const c=state?.config
  const pending=state&&(c?.newOnly?state.unread:state.pending)
  const reading=state?.progress[0]

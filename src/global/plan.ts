@@ -69,23 +69,30 @@ export type ModelContext = {
  page: Page; selected: boolean; editing: boolean; count: number; results: number
  filter: Filter; display:'list'|'grid'; scene:'pond'|'lake'|'sky'|'glow'
  mode:'focus'|'background'|'rail'|'banner'; transparency:number
+ rain?:number; snow?:number
  history: {question:string;operation:string;answer?:string}[]
 }
 export function parseContext(value:unknown): ModelContext|null {
  if (!value || typeof value!=='object' || Array.isArray(value))return null
  const o=value as Record<string,unknown>
- if(Object.keys(o).some(k=>!['page','selected','editing','count','results','filter','display','scene','mode','transparency','history'].includes(k)))return null
+ if(Object.keys(o).some(k=>!['page','selected','editing','count','results','filter','display','scene','mode','transparency','rain','snow','history'].includes(k)))return null
  const quantity=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=0&&Number(n)<=1000000
  if(!member(pages,o.page)||!member(filters,o.filter)||!member(['list','grid'],o.display)||
     !member(['pond','lake','sky','glow'],o.scene)||!member(['focus','background','rail','banner'],o.mode)||
     typeof o.selected!=='boolean'||typeof o.editing!=='boolean'||!quantity(o.count)||!quantity(o.results)||
     !quantity(o.transparency)||Number(o.transparency)>100||!Array.isArray(o.history)||o.history.length>4)return null
+ const weather:Pick<ModelContext,'rain'|'snow'>={}
+ for(const kind of ['rain','snow'] as const){
+  if(!Object.hasOwn(o,kind))continue
+  if(!quantity(o[kind])||Number(o[kind])>5)return null
+  weather[kind]=Number(o[kind])
+ }
  const history:ModelContext['history']=[]
  for(const h of o.history){
   if(!h||Object.keys(h).some(k=>!['question','operation','answer'].includes(k))||!string(h.question,800)||!member(['find','select','describe','visit','draft','tool','scene','style','reply','wiki','wikiOne','back'],h.operation)
    ||(h.answer!==undefined&&!string(h.answer,1000)))return null
-  history.push({question:h.question,operation:h.operation,answer:h.answer})
+  history.push({question:h.question,operation:h.operation,...(h.answer!==undefined?{answer:h.answer}:{})})
  }
  return {page:o.page,selected:o.selected,editing:o.editing,count:Number(o.count),results:Number(o.results),filter:o.filter,
-  display:o.display,scene:o.scene,mode:o.mode,transparency:Number(o.transparency),history}
+  display:o.display,scene:o.scene,mode:o.mode,transparency:Number(o.transparency),...weather,history}
 }

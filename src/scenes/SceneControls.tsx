@@ -1,11 +1,11 @@
 import {useEffect, useRef, useState} from "react"
 import {
-  ArrowUp, ChevronDown, Fish, Focus, Image as ImageIcon, LayoutPanelTop, Monitor,
+  ArrowUp, ChevronDown, CloudRain, CloudSnow, Fish, Focus, Image as ImageIcon, LayoutPanelTop, Monitor,
   MountainSnow, PanelRight, Pause, Play, Sparkles, Stars, Undo2, Wallpaper, X
 } from "lucide-react"
 import type {usePreferences} from "./preferences"
 import {
-  defaultScene, describeScene, placements, sceneNames, weatherNames,
+  defaultScene, describeScene, intensityNames, intensityOf, placements, sceneNames, weatherNames,
   type Placement, type Scene, type SceneLayout, type SceneName, type WeatherKind
 } from "./settings"
 
@@ -78,6 +78,8 @@ export default function SceneControls({project,scene,layout,prefs,close,change,t
       [...layers.slice(-3), {kind,amount:1,size:1,flow:1,tint:""}]
     adjust({weather:next})
   }
+  const rain = scene.weather.find(v=>v.kind==="rain")
+  const snow = scene.weather.find(v=>v.kind==="snow")
   return <aside className="scene-panel" ref={panel} role="dialog" aria-label="动态背景" tabIndex={-1}>
     <header>
       <h2><ImageIcon size={17}/>动态背景</h2>
@@ -116,6 +118,26 @@ export default function SceneControls({project,scene,layout,prefs,close,change,t
           仅在留白处显示</label>
       </div> : <p className="scene-description">{layout.mode==="focus" ? "专注模式下暂停渲染。选择任一场景即可开启背景。" :
         layout.mode==="rail" ? "侧窗靠右显示，小屏幕上收进页首。" : "在导航下方显示横幅。"}</p>}
+      <section className="scene-precipitation" aria-label="雨雪强度">
+        <div className="scene-weather-title">
+          <span>天气</span>
+          <button type="button" onClick={()=>command(rain && snow ? "雨雪都停" : "雨夹雪")}>
+            {rain && snow ? "雨雪都停" : "雨夹雪"}
+          </button>
+        </div>
+        {(["rain","snow"] as const).map(kind=>{
+          const layer = kind==="rain" ? rain : snow
+          const Icon = kind==="rain" ? CloudRain : CloudSnow
+          const name = weatherNames[kind]
+          return <div key={kind} className="scene-intensity" role="group" aria-label={name+"量"}>
+            <Icon size={16} aria-hidden="true"/>
+            <button aria-label={"停"+name} aria-pressed={!layer} onClick={()=>command("停"+name)}>关</button>
+            {intensityNames[kind].map((label,i)=>
+              <button key={label} aria-label={label} aria-pressed={!!layer && intensityOf(layer.amount)===i}
+                onClick={()=>command("叠加"+label)}>{label==="零星飘雪" ? "零星" : label}</button>)}
+          </div>
+        })}
+      </section>
       <details className="scene-adjust">
         <summary><span>调整场景</span><small>{describeScene(scene)}</small><ChevronDown size={15}/></summary>
         {scene.fish && <>
@@ -131,14 +153,14 @@ export default function SceneControls({project,scene,layout,prefs,close,change,t
         <Slider name="画面亮度" min={48} max={145} value={Math.round(scene.light*100)}
           edit={(value,replace) => adjust({light:value/100},replace)}/>
         <div className="scene-weather" role="group" aria-label="叠加效果，最多四种">
-          {(Object.keys(weatherNames) as WeatherKind[]).map(kind =>
+          {(Object.keys(weatherNames) as WeatherKind[]).filter(k=>k!=="rain"&&k!=="snow").map(kind =>
             <button key={kind} aria-pressed={scene.weather.some(v=>v.kind===kind)} onClick={()=>weather(kind)}>{weatherNames[kind]}</button>)}
         </div>
         {!!(scene.motif || scene.weather.length) && <button className="scene-clear" onClick={() => adjust({motif:null,weather:[],wind:0})}>清除叠加效果</button>}
       </details>
       <form onSubmit={e => {e.preventDefault();if(text.trim()){command(text);write("")}}}>
         <input value={text} onChange={e=>write(e.target.value)} maxLength={200} aria-label="描述场景"
-          placeholder={scene.scene==="pond" ? "试试「让池塘下小雨」" : "让「灵感」围着鼠标转"}
+          placeholder={rain && snow ? "试试「雨小点，雪大点」" : "试试「大雨加小雪」"}
           onKeyDown={e=>{if(e.key==="Enter"&&e.nativeEvent.isComposing)e.preventDefault()}}/>
         <button aria-label="应用场景指令" type="submit" disabled={!text.trim()}><ArrowUp size={17}/></button>
       </form>
