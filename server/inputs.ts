@@ -7,6 +7,7 @@ const fields:Record<string,string>={
  '/api/password/code':'email','/api/password/reset':'email code password',
  '/api/setup':'email password name samples','/api/register/code':'email invite','/api/register':'name email password code invite','/api/login':'email password','/api/logout':'',
  '/api/logout-others':'','/api/password':'current password','/api/examples':'','/api/appearance':'style',
+ '/api/scenes':'idea layout settings',
  '/api/ideas':'title description tags art','/api/ideas/:id':'title description tags art stage archived notebook expectedNotebook',
  '/api/ideas/:id/restore':'version expected','/api/ideas/:id/delete':'confirmId expected',
  '/api/ideas/:id/showcase':'action title intro body cover demo source',
@@ -61,6 +62,10 @@ export function validateBody(path:string,data:unknown){
  const allowed=fields[route].split(' ').filter(Boolean)
  for(const [key,value] of Object.entries(data)){
   ensure(allowed.includes(key),'请求包含不允许的字段。')
+  if(route==='/api/scenes'&&(key==='layout'||key==='settings')){
+   ensure(plain(value)||(key==='settings'&&value===null),'背景设置格式不正确。')
+   continue
+  }
   if(value===null&&(key==='idea'||key==='cover'))continue
   if(key==='tags')ensure(Array.isArray(value)&&value.length<=12&&value.every(text),'标签格式不正确。')
   else if(key==='edit')ensure(plain(value)&&Object.entries(value).every(([k,v])=>['method','result','next'].includes(k)&&text(v)),'编辑内容格式不正确。')

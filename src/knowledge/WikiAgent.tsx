@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,Download,Folder,LoaderCircle,Pause,Play,RefreshCw,Sparkles} from 'lucide-react'
 import {downloadVault} from '../client'
+import {useScenes} from '../scenes/SceneWorkspace'
 import {providers,localProvider} from '../models'
 import {Modal,request,message,Failure,type Navigate} from './common'
 import {titleOf,type Note} from './types'
@@ -27,6 +28,7 @@ type Props={file:Note|null;initialOne:boolean;initialTopic:string;open:Navigate;
 const normalized=(s:string)=>s.trim().replace(/\/+$/,'')
 export default function WikiAgent({file,initialTopic,initialOne,open,close,changed,models,spirit,modelRevision,visit}:Props){
  const commands=!!spirit
+ const scenes=useScenes()
  const [expanded,expand]=useState(false)
  const [tab,choose]=useState<Tab>(commands?'指令':initialTopic?'主题':'整理')
  const [turn,reply]=useState<Turn>()
@@ -110,6 +112,8 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
   if(state)restore(state)
  }
  async function ask(text:string){
+  if(spirit&&!busy&&scenes.command(text)){close();return}
+  if(!state&&spirit){spirit.write(text);return}
   if(!state||busy)return
   reply({text,reply:'正在检查你的知识库…'})
   await operate('正在处理指令',async()=>{

@@ -30,6 +30,7 @@ import {readJournalImage} from './journalImages.ts'
 import {initJournal,journal,writeJournal} from './journal.ts'
 import {initKnowledge} from './knowledge/store.ts'
 import {initPlatform,policy,saveAppearance,registration,registrationGate} from './platform.ts'
+import {initScenes,scenePreferences,saveScenePreferences} from './scenes.ts'
 import {lan} from './lan.ts'
 import {initRecovery,recoveryRate,requestCode,resetPassword,consumeCode} from './recovery.ts'
 import {initHistory,restore,versions} from './history.ts'
@@ -98,7 +99,7 @@ async function parse(req:IncomingMessage,path:string){
  const multipart=upload||journalForm||path.endsWith('/experiments')||path.endsWith('/deliveries')
  ensure(multipart?type.startsWith('multipart/form-data;'):type.split(';',1)[0].trim()==='application/json','请求格式有误。',415)
  const mb=1024*1024
- const max=path==='/api/register/code'||path.startsWith('/api/password/')?4096:
+ const max=path==='/api/scenes'?8192:path==='/api/register/code'||path.startsWith('/api/password/')?4096:
   journalForm?imageBatchLimit+mb:upload?11*mb:path.endsWith('/deliveries')?101*mb:multipart?301*mb:512*1024
  const chunks:Buffer[]=[]
  let size=0
@@ -178,6 +179,7 @@ async function post(path:string,key:string,user:User|undefined,data:any,res:Serv
   signIn(changed,res)
   return changed
  }
+ if(path==='/api/scenes')return saveScenePreferences(user.id,data)
  if(path==='/api/appearance'){
   const style=await saveAppearance(user.id,data.style)
   for(const session of sessions.values())if(session.user.id===user.id)session.user.style=style
@@ -341,6 +343,7 @@ async function serve(req:IncomingMessage,res:ServerResponse,fromLan:boolean){
   return json(res,await exclusive<unknown>(()=>post(path,key,user,data,res)))
  }
  ensure(user,'请先登录。',401)
+ if(path==='/api/scenes')return json(res,await scenePreferences(user.id))
  if(path==='/api/journal')return json(res,await journal(user,new URL(req.url!,'http://localhost').searchParams))
  if(path==='/api/team')return json(res,await teamView(user.id,new URL(req.url!,'http://localhost').searchParams))
  const work=path.match(/^\/api\/ideas\/(\d+)\/(tasks|member-progress|activity)$/)
@@ -385,6 +388,7 @@ await isolateAccounts()
 await initPlatform()
 await initGitHub()
 await initTeams()
+await initScenes()
 await initTasks()
 await initDeliveries()
 startMemberSync()

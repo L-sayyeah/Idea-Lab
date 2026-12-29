@@ -3,6 +3,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowUp,ArrowUpRight,BookOpenCheck,CheckCircle2,ChevronRight,Compass,GitBranch,History,Lightbulb,LoaderCircle,X,
  MessageSquare,Orbit,Plus,RefreshCw,Send,Settings2,Sparkles,SquareCheckBig,Trash2,Wrench} from 'lucide-react'
 import {api} from './client'
+import {useScenes} from './scenes/SceneWorkspace'
 import type {Idea} from './types'
 import {skills,writes,type AgentStatus,type AgentTurn,type Skill,type Brief,type Suggestion,type Reference,type Operation} from './projectAgent'
 import {AgentSettingsSheet,ProposalSheet,type Proposal,type Page} from './AgentEditors'
@@ -113,6 +114,7 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
  const mode=view, prompt=view==='prompt',open=view==='answer'
  const compact=prompt||open||view==='closed'
  const inbox=useAgentInbox()
+ const scenes=useScenes()
  const receipt=inbox.items.find(x=>x.idea===idea.id)
  const [pinned,pin]=useState<number>(),[following,follow]=useState(false)
  const [draft,propose]=useState<Proposal>(),[message,write]=useState('')
@@ -250,6 +252,7 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
  }
  function ask(){
   if(!message.trim()||idea.archived||working||failed||sending.current||pending)return
+  if(scenes.command(message.trim())){write('');if(prompt)tab('closed');return}
   if(!compact&&mode!=='chat')tab('chat')
   const question=message.trim()
   const prior=retry.current

@@ -20,7 +20,7 @@ import {styles,type PageStyle} from './appearance'
 import './studio.css'
 import {GitHubPanel,HistoryPanel} from './GitHub'
 import {Team,Join} from './Team'
-import {UsersRound} from 'lucide-react'
+import {UsersRound,Wallpaper,Monitor} from 'lucide-react'
 import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
 import {GlobalSpirit} from './GlobalSpirit'
@@ -31,6 +31,7 @@ import type {Project} from './integration'
 import {projectLabel} from './automation'
 import {codeSummary,readableTitle} from './codeVersions'
 import './appearance.css'
+import {SceneWorkspace,useScenes} from './scenes/SceneWorkspace'
 
 const Knowledge=lazy(()=>import('./knowledge/Knowledge'))
 const isKnowledge=()=>/^#knowledge(?:\/(?:graph|cards|[0-9a-f-]{36}))?$/.test(location.hash)
@@ -68,6 +69,7 @@ function Stage({idea}: {idea: Idea}) {
 }
 
 function Header({user,version,publicUrl,onLogout,onSettings,models,github,journal,knowledge,appearance}: Props&{journal:boolean;knowledge:boolean;models:()=>void;github:()=>void;appearance:()=>void}) {
+  const scenes = useScenes()
   const [menu,setMenu] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -114,6 +116,8 @@ function Header({user,version,publicUrl,onLogout,onSettings,models,github,journa
           <div className="il-person"><strong>{user.name} · 个人空间</strong><small>{user.email}</small></div>
           {publicUrl&&<a className="kb-gallery" href={publicUrl+'/'} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={16}/>作品集</a>}
           <button onClick={() => {setMenu(false);appearance()}}><Palette size={16}/>页面风格</button>
+          <button onClick={() => {setMenu(false);scenes.open()}}><Wallpaper size={16}/>动态背景</button>
+          <button onClick={() => {setMenu(false);scenes.desktop()}}><Monitor size={16}/>显示桌面</button>
           <button onClick={() => {setMenu(false);models()}}><SlidersHorizontal size={16}/>模型配置</button>
           <button onClick={() => { setMenu(false); onSettings() }}><Settings size={16}/>账号设置</button>
           <button onClick={() => { setMenu(false); onLogout() }}><LogOut size={16}/>退出登录</button>
@@ -330,7 +334,7 @@ export default function Workspace(props: Props) {
     route()
     layout(localStorage.getItem('idea-lab-layout-'+props.user.id)!=='list')
     const shortcut=(event:KeyboardEvent)=>{
-      if(event.ctrlKey||event.altKey||event.metaKey||event.defaultPrevented||document.querySelector('dialog[open]')||currentId())return
+      if(event.ctrlKey||event.altKey||event.metaKey||event.defaultPrevented||document.querySelector('dialog[open],.scene-panel,[data-desktop=true]')||currentId())return
       if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable]'))return
       if(isKnowledge())return
       if(event.key==='n'||event.key==='N'){event.preventDefault();if(location.hash==='#journal')document.querySelector<HTMLButtonElement>('.journal-new')?.click();else quickAdd()}
@@ -415,8 +419,8 @@ export default function Workspace(props: Props) {
   )
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
-  return <AgentInbox key={props.user.id}><div className="il" data-style={preview??style}>
-    <Header {...props} journal={journal} knowledge={knowledge} models={()=>configure(true)} github={()=>open('import')} appearance={()=>previewStyle(style)}/>
+  return <AgentInbox key={props.user.id}><SceneWorkspace style={preview??style} project={selected?.id??null}
+    header={<Header {...props} journal={journal} knowledge={knowledge} models={()=>configure(true)} github={()=>open('import')} appearance={()=>previewStyle(style)}/>}>
     {error && <div className="il-wrap il-error" role="alert">
       <CloudOff size={18}/><span>{error}</span>
       {ideas === null ? <button className="il-link" onClick={load}>重试</button> :
@@ -509,7 +513,7 @@ export default function Workspace(props: Props) {
       </main>}
     {id===null&&!knowledge&&<GlobalSpirit modelRevision={modelRevision} models={()=>configure(true)}
      open={f=>{location.hash='knowledge/'+f.id}} visit={tab=>{location.hash='knowledge/'+tab}}/>}
-    {preview!==null&&<AppearancePicker value={preview} preview={previewStyle} close={()=>previewStyle(null)}
+    {preview!==null&&<AppearancePicker value={preview} current={style} preview={previewStyle} close={()=>previewStyle(null)}
       saved={value=>{setStyle(value);previewStyle(null);setFlash('已切换为'+styles[value].name+'风格')}}/>}
     {panel==='join'&&<Join close={closePanel} load={load}/>}
     {panel==='team'&&selected&&<Team key={selected.id} idea={selected} close={closePanel} load={load}/>}
@@ -529,5 +533,5 @@ export default function Workspace(props: Props) {
       {popup.kind === 'ai' && <Assistant {...editorProps} revision={modelRevision} configure={()=>configure(true)}/>}
     </>}
     {models&&<Models close={closeModels}/>}
-  </div></AgentInbox>
+  </SceneWorkspace></AgentInbox>
 }

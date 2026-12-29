@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {ArrowUp,CalendarClock,FileStack,GitFork,LoaderCircle,Maximize2,Settings2,Sparkles,X} from 'lucide-react'
+import {ArrowUp,CalendarClock,FileStack,GitFork,LoaderCircle,Maximize2,Settings2,Sparkles,Wallpaper,X} from 'lucide-react'
+import {useScenes} from '../scenes/SceneWorkspace'
 import type {WikiConfig,WikiStatus} from './wikiTypes'
 
 export const beijing=(date:string)=>new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
@@ -21,7 +22,7 @@ function CommandInput({busy,ask,spirit,compact=false}:Pick<Props,'busy'|'ask'|'s
   e.preventDefault()
   if(!busy&&draft.trim()){write('');ask(draft.trim())}
  }}>
-  <input ref={field} type="text" aria-label="告诉全局 Agent" placeholder={compact?'说说你想怎么整理…':'试试「每天晚上 9 点整理新文件」'} value={draft} autoComplete="off"
+  <input ref={field} type="text" aria-label="告诉全局 Agent" placeholder={compact?'整理知识库，或说「换成星空」':'试试「每天晚上 9 点整理新文件」'} value={draft} autoComplete="off"
    onChange={e=>write(e.target.value)} maxLength={200} readOnly={!!busy}
    onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault()}}/>
   <button type="submit" disabled={!!busy||!draft.trim()} aria-label="发送指令">{busy?<LoaderCircle className="il-spin" size={17}/>:<ArrowUp size={18}/>}</button>
@@ -29,6 +30,7 @@ function CommandInput({busy,ask,spirit,compact=false}:Pick<Props,'busy'|'ask'|'s
 }
 type CompactProps=Omit<Props,'visit'|'state'>&{state:WikiStatus|null;expand:()=>void;close:()=>void;daily:()=>void;retry:()=>void;error:string}
 export function SpiritCommands({state,busy,ask,turn,setup,spirit,expand,close,daily,retry,error}:CompactProps){
+ const scenes=useScenes()
  const c=state?.config
  const pending=state&&(c?.newOnly?state.unread:state.pending)
  const reading=state?.progress[0]
@@ -36,6 +38,7 @@ export function SpiritCommands({state,busy,ask,turn,setup,spirit,expand,close,da
  return <section className="kw-quick" aria-label="全局 Agent" aria-busy={!!busy}>
   <div className="kw-quick-head">
    <strong><Sparkles size={15}/>全局 Agent</strong>
+   <button className="sp-action" type="button" title="动态背景" aria-label="动态背景" onClick={()=>{close();scenes.open()}}><Wallpaper size={16}/></button>
    <button className="sp-action" type="button" title="整理设置" aria-label="整理设置" disabled={!state||!!busy} onClick={setup}><Settings2 size={16}/></button>
    <button className="sp-action" type="button" title="展开全局 Agent" aria-label="展开全局 Agent" disabled={!!busy} onClick={expand}><Maximize2 size={15}/></button>
    <button className="sp-action" type="button" aria-label="关闭指令窗口" onClick={close}><X size={17}/></button>
@@ -58,8 +61,8 @@ export function SpiritCommands({state,busy,ask,turn,setup,spirit,expand,close,da
      <button disabled={!!busy} onClick={daily}>每天定时</button>
      <button disabled={!!busy} onClick={()=>ask('查看进度')}>查看进度</button>
     </div>
-    <CommandInput compact busy={busy} ask={ask} spirit={spirit}/>
    </>}
+   {(state||error)&&<CommandInput compact busy={busy} ask={ask} spirit={spirit}/>}
  </section>
 }
 export function WikiCommands({state,busy,ask,turn,setup,visit,spirit}:Props){
