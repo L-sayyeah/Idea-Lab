@@ -15,7 +15,7 @@
  .il .il-menu .kb-gallery{display:flex;gap:8px;align-items:center;padding:10px 14px;font-size:14px}
  .il .il-headbar .lab-version{display:none}
 }
-@media(max-width:395px){
+@media(max-width:420px){
  .il .il-headbar .il-wordmark{display:none}
  .il .il-headbar .il-brand img{display:block;width:25px;height:25px}
  .il .il-headbar .il-gallery svg,.il .il-headbar .il-account>svg{display:none}

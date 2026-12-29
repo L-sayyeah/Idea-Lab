@@ -84,7 +84,7 @@ export function Runs({runs,undo,locked}:{runs:WikiRun[];undo:(id:string)=>void;l
   <p className="kb-hint">最近 24 次成功整理。撤销会移除该批次仍有效的知识卡和关联，并暂停自动整理。手写内容和双链保留。</p>
   {runs.map(run=><section key={run.id} className="kw-run">
    <div className="kb-row">
-    <strong><History size={15}/> {run.automatic?'自动整理':'手动整理'} · {run.notes} 篇 · {run.edges} 条关联</strong>
+    <strong><History size={15}/> {run.origin?{daily:'每日定时',save:'保存后整理',manual:'手动整理',command:'全局指令'}[run.origin]:run.automatic?'自动整理':'手动整理'} · {run.notes} 篇 · {run.edges} 条关联</strong>
     {run.undone?<small>已撤销</small>:!run.remaining?<small>已失效</small>:
      <button className="il-link" disabled={locked} onClick={()=>undo(run.id)}><Undo2 size={14}/>撤销本批</button>}
    </div>

@@ -1,12 +1,10 @@
 'use client'
-import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
-import {ArrowRight,Check,ChevronRight,ChevronDown,ChevronUp,History,RotateCcw,Sparkles,X} from 'lucide-react'
-import {inProgress,useAgentInbox} from './AgentInbox'
+import {useId,useLayoutEffect,useRef,type ReactNode} from 'react'
+import {Check,ChevronRight,ChevronDown,ChevronUp,History,RotateCcw,Sparkles,X} from 'lucide-react'
+import {useAgentInbox} from './AgentInbox'
+import {spiritState} from './spirit'
 import type {AgentNotice,AgentTurn} from './projectAgent'
-import type {Idea} from './types'
 import './agentSpirit.css'
-
-type Mood='idle'|'awake'|'thinking'|'ready'|'failed'
 
 // An original little lab companion. The shell, face, antenna and orbit move
 // independently. All gradients are local so no tracking or asset fetch is needed.
@@ -74,16 +72,11 @@ export function SpiritArt(){
  </svg>
 }
 
-type SpiritProps={project?:number;open:boolean;toggle:()=>void;close:()=>void;reveal?:()=>void;
- active?:boolean;children?:ReactNode;available?:Idea[];viewing?:boolean}
-export function AgentSpirit({project,open,toggle,close,reveal,active,children,available,viewing}:SpiritProps){
+type SpiritProps={project?:number;name?:string;open:boolean;toggle:()=>void;close:()=>void;reveal?:()=>void;
+ active?:boolean;children?:ReactNode;viewing?:boolean}
+export function AgentSpirit({project,name,open,toggle,close,reveal,active,children,viewing}:SpiritProps){
  const {items}=useAgentInbox()
- const addresses=items.filter(n=>!available||available.some(i=>i.id===n.idea))
- const own=addresses.find(n=>n.idea===project)
- const target=own||addresses.find(n=>n.state==='ready')||addresses.find(n=>n.state==='failed')||addresses[0]
- const other=target&&target.idea!==project
- const state=active?'queued':other&&open?undefined:target?.state
- const mood:Mood=inProgress(state)?'thinking':state==='ready'?'ready':state==='failed'?'failed':open?'awake':'idle'
+ const {global,target,mood,showReceipt}=spiritState(project,items,open,active)
  const label=mood==='thinking'?'思考中':mood==='ready'?'回答好了':mood==='failed'?'需要重试':''
  const host=useRef<HTMLElement>(null),button=useRef<HTMLButtonElement>(null)
  const onClose=useRef(close)
@@ -104,7 +97,12 @@ export function AgentSpirit({project,open,toggle,close,reveal,active,children,av
    onClose.current()
    button.current?.focus({preventScroll:true})
   }
+  const outside=(event:PointerEvent)=>{
+   if(el.contains(event.target as Node)||document.querySelector('dialog[open]')||el.querySelector('[aria-busy="true"]'))return
+   onClose.current()
+  }
   position()
+  if(global)document.addEventListener('pointerdown',outside)
   viewport?.addEventListener('resize',position)
   viewport?.addEventListener('scroll',position)
   window.addEventListener('keydown',escape)
@@ -113,65 +111,37 @@ export function AgentSpirit({project,open,toggle,close,reveal,active,children,av
    el.style.removeProperty('--sp-visible')
    viewport?.removeEventListener('resize',position)
    viewport?.removeEventListener('scroll',position)
+   document.removeEventListener('pointerdown',outside)
    window.removeEventListener('keydown',escape)
   }
- },[open])
+ },[open,global])
  function visit(){
   if(!target)return
-  if(!other&&reveal)reveal()
+  if(!global&&reveal)reveal()
   else location.hash='idea/'+target.idea+(target.state==='ready'?'/reply':target.state==='failed'?'/chat':'')
  }
- const waiting=mood==='thinking',actionable=mood==='ready'||mood==='failed'
- // The library must always let people pick a different project. A receipt
- // there has its own jump target, separate from waking the companion.
- const primary=!open&&actionable&&(!other||available?.length===1)
- const action=open?'收起提问':primary?mood==='ready'?'展开新回答':'取回失败的提问':'唤醒项目精灵'
- const badge=label&&(other&&project?'其他项目 · ':'')+label
- return <aside ref={host} className="sp-home" data-mood={mood} data-awake={open} aria-label="Idea Lab 精灵">
+ const waiting=mood==='thinking'
+ const action=global?(open?'收起全局 Agent':'唤醒全局 Agent'):
+  open?'收起提问':showReceipt?mood==='ready'?'展开新回答':'取回失败的提问':'唤醒项目精灵'
+ const badge=label&&(global?'项目 · ':'')+label
+ const hint=global?'全局 Agent':name?'项目 · '+name:'项目 Agent'
+ return <aside ref={host} className="sp-home" data-mood={mood} data-awake={open}
+  data-scope={global?'global':'project'} data-project={project} aria-label="Idea Lab 精灵">
   <span className="sp-sr" role="status" aria-live="polite">{badge}</span>
   {open?<div className="sp-input" id={promptId}>{children}</div>:
    label&&!viewing?<button className="sp-badge" type="button" onClick={visit} disabled={!target}
     aria-label={waiting?'查看后台进度':mood==='failed'?'处理失败的提问':'查看回答'}>
     {waiting?<i className="sp-pulse"/>:mood==='ready'?<Check size={14}/>:<RotateCcw size={13}/>}
     <span>{badge}</span>{!waiting&&<ChevronRight size={13}/>}
-   </button>:<span className="sp-hello" aria-hidden="true">问问 Agent</span>}
-  <button type="button" className="sp-toggle" ref={button} aria-label={action} title={action}
+   </button>:<span className="sp-hello" aria-hidden="true">{hint}</span>}
+  <button type="button" className="sp-toggle" ref={button} aria-label={action} title={open||showReceipt?action:hint}
    aria-expanded={open} aria-controls={open?promptId:undefined}
-   onClick={primary?visit:toggle}>
+   onClick={showReceipt?visit:toggle}>
    <SpiritArt/>
   </button>
  </aside>
 }
 
-export function LibrarySpirit({ideas}:{ideas:Idea[]}){
- const [open,wake]=useState(false),[query,filter]=useState(''),[chosen,choose]=useState(0)
- const {items}=useAgentInbox()
- const available=ideas.filter(i=>!i.archived&&(i.access==='owner'||i.access==='editor'))
- if(!available.length)return null
- const options=available.filter(item=>item.title.toLowerCase().includes(query.trim().toLowerCase()))
- const selected=options.find(i=>i.id===chosen)||options[0]
- function close(){wake(false);filter('')}
- function toggle(){
-  if(open)return close()
-  if(available.length===1)location.hash='idea/'+available[0].id+'/chat'
-  else wake(true)
- }
- return <AgentSpirit open={open} available={available} close={close} toggle={toggle}>
-  <div className="sp-choose">
-   <label><Sparkles size={15}/>想聊哪个项目？</label>
-   {available.length>6&&<input aria-label="搜索项目" value={query} onChange={e=>filter(e.target.value)} placeholder="输入项目名称筛选"/>}
-   <div><select aria-label="选择项目" value={selected?.id||0} onChange={e=>choose(Number(e.target.value))}>
-    {options.map(i=>{
-     const state=items.find(n=>n.idea===i.id)?.state
-     return <option key={i.id} value={i.id}>{i.title}{state==='ready'?' · 有新回答':state==='failed'?' · 需要重试':state?' · 思考中':''}</option>
-    })}
-    {!selected&&<option value={0}>没有匹配的项目</option>}
-   </select>
-   <button type="button" aria-label="开始提问" className="sp-go" disabled={!selected}
-    onClick={()=>{if(selected)location.hash='idea/'+selected.id+'/chat'}}><ArrowRight size={18}/></button></div>
-  </div>
- </AgentSpirit>
-}
 
 type FoldProps={open:boolean;unread?:AgentNotice;working:boolean;question:string;turn?:AgentTurn;engine?:string;
  children?:ReactNode;toggle:()=>void;hide:()=>void;history:()=>void;follow:()=>void;error?:string}

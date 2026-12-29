@@ -8,7 +8,8 @@ import {skills,writes,type AgentStatus,type AgentTurn,type Skill,type Brief,type
 import {AgentSettingsSheet,ProposalSheet,type Proposal,type Page} from './AgentEditors'
 import {Conversation} from './AgentChat'
 import {AgentSpirit,AnswerFold} from './AgentSpirit'
-import {inProgress,questionKey,questionURL,useAgentInbox,useReadReceipt} from './AgentInbox'
+import {questionKey,questionURL,useAgentInbox,useReadReceipt} from './AgentInbox'
+import {inProgress} from './spirit'
 import {Markdown} from './Markdown'
 import './projectAgent.css'
 
@@ -192,7 +193,19 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
  }
  function spirit(content?:React.ReactNode){
   if(idea.archived)return null
-  return <AgentSpirit project={idea.id} open={prompt} active={!!submitting}
+  if(!compact){
+   const chat=()=>{
+    if(mode!=='chat')tab('chat')
+    requestAnimationFrame(()=>{
+     if(location.hash.split('/')[1]!==String(idea.id))return
+     focus.current?.focus({preventScroll:true})
+     focus.current?.scrollIntoView({block:'center'})
+    })
+   }
+   return <AgentSpirit project={idea.id} name={idea.title} open={false} active={!!submitting}
+    viewing={mode==='chat'} close={minimize} toggle={chat} reveal={chat}/>
+  }
+  return <AgentSpirit project={idea.id} name={idea.title} open={prompt} active={!!submitting}
     viewing={expanding&&receipt?.turn===selected?.id} close={minimize} toggle={()=>prompt?minimize():tab('prompt')} reveal={reveal}>
     <div className="sp-prompt">
      {content}
@@ -201,7 +214,7 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
  }
  if(!data){
   const loading=<div className={compact?'sp-info':'pa-empty'} role="status">{error||'正在读取项目…'} {error&&<button className="il-link" onClick={()=>{warn('');void read()}}>重试</button>}</div>
-  return compact?<>{spirit(loading)}{open&&loading}</>:loading
+  return <>{spirit(loading)}{(!compact||open)&&loading}</>
  }
  const {brief,turns,model,config,repository,day}=data
  const active=model.active&&model.items.find(p=>p.provider===model.active)
@@ -338,7 +351,7 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
  }
  const thread=<Conversation idea={idea} status={data} outgoing={outgoing} composer={composer} notice={notice}
    choose={s=>{write(s);focus.current?.focus()}} renderReply={reply}/>
- return <section className="pa" aria-label="项目 Agent">
+ return <>{spirit()}<section className="pa" aria-label="项目 Agent">
   <div className="pa-hero">
    <div className="pa-row">
     <div className="pa-ident"><span className="pa-orb"><Orbit size={25} strokeWidth={1.4}/></span>
@@ -391,5 +404,5 @@ export function ProjectAgent({idea,models,changed,visit,view,switchView:tab}:Pro
      <strong><RefreshCw size={14}/>同步仓库</strong></button>}</div>
   </div>}
   {dialogs}
- </section>
+ </section></>
 }

@@ -1,6 +1,7 @@
 'use client'
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {api} from './client'
+import {inProgress} from './spirit'
 import type {AgentNotice,AgentStatus} from './projectAgent'
 
 type Inbox={items:AgentNotice[];refresh:()=>Promise<void>;mark:(idea:number,id:number)=>Promise<void>}
@@ -11,7 +12,6 @@ export function useAgentInbox(){
  return inbox
 }
 export const questionURL=(idea:number)=>'/api/ideas/'+idea+'/project-agent/question'
-export const inProgress=(status?:string)=>status==='queued'||status==='running'
 export function questionKey(){
  return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
 }

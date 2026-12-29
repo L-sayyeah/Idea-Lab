@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,ArrowRightLeft,BookOpen,Bot,ChevronDow
  FilePlus2,FileText,GitFork,LayoutDashboard,Layers3,Network,LoaderCircle,LockKeyhole,Pencil,Plug,RefreshCw,Search,
  Sparkles,Table2,Trash2,Upload,X} from 'lucide-react'
 import {DocumentImage} from '../DocumentImage'
+import {GlobalSpirit} from '../GlobalSpirit'
 import {defaultPlugins,mediaURL,titleOf,type FileKind,type FileRef,type Note,type Page,type Plugins} from './types'
 import {Failure,Icon,Modal,Size,dateLabel,kindLabels,message,request} from './common'
 import {Related,Reading,showHeading} from './NoteBody'
@@ -52,7 +53,7 @@ function Welcome({create,upload}:{create:()=>void;upload:()=>void}){
  </div>
 }
 
-export default function Knowledge({models}:{models:()=>void}){
+export default function Knowledge({models,modelRevision}:{models:()=>void;modelRevision:number}){
  const [query,type]=useState(''),[kind,filter]=useState<FileKind|''>(''),[page,turn]=useState(0)
  const [list,show]=useState<Page|null>(null),[rev,bump]=useState(0),[loading,load]=useState(true)
  const [file,select]=useState<Note|null>(null),[previous,remember]=useState<FileRef[]>([])
@@ -64,6 +65,7 @@ export default function Knowledge({models}:{models:()=>void}){
  const [view,showView]=useState<View>(currentView),[startOne,only]=useState(false)
  const [inFile,scope]=useState<FileRef|null>(null)
  const [focus,center]=useState('')
+ const lastReading=useRef('')
  const showAgent=(key='',single=false)=>{only(single);pickTopic(key);present('agent')}
  const wikiChanged=()=>{reload();rescan(n=>n+1)}
  const sequence=useRef(0),listSeq=useRef(0),first=useRef(true)
@@ -96,15 +98,23 @@ export default function Knowledge({models}:{models:()=>void}){
   }
  },[view,plugins.graph])
  useEffect(()=>{
-  if(list?.autoFolder==null||!list.needReading||list.notice||draft)return
-  const timer=setInterval(()=>{if(document.visibilityState==='visible')reload()},15000)
-  return ()=>clearInterval(timer)
- },[list?.autoFolder,list?.needReading,list?.notice,!!draft])
+  if(list?.autoFolder==null||draft)return
+  const delay=list.nextAt&&!list.organizing?Math.max(5000,Date.parse(list.nextAt)-Date.now()+1000):
+   list.organizing?6000:0
+  if(!delay)return
+  const check=()=>{if(document.visibilityState==='visible')reload()}
+  const timer=setInterval(check,delay)
+  document.addEventListener('visibilitychange',check)
+  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check)}
+ },[list?.autoFolder,list?.needReading,list?.notice,list?.nextAt,list?.organizing,list?.scheduled,!!draft])
  useEffect(()=>{
   if(!plugins.agent||draft||file?.kind!=='md')return
   const {id,version}=file
   const folder=list?.autoFolder
-  const active=file.canOrganize!==false&&folder!=null&&(!folder||file.path.toLowerCase().startsWith(folder.toLowerCase()+'/'))
+  const active=list?.organizing&&file.canOrganize!==false&&folder!=null&&(!folder||file.path.toLowerCase().startsWith(folder.toLowerCase()+'/'))
+  const snapshot=[id,version,list?.cardCount,list?.needReading,list?.organizing,list?.nextAt].join('/')
+  const updated=lastReading.current.startsWith(id+'/'+version+'/')&&snapshot!==lastReading.current
+  lastReading.current=snapshot
   let live=true,attempts=0,timer:ReturnType<typeof setTimeout>
   const update=async()=>{
    if(!live)return
@@ -116,10 +126,10 @@ export default function Knowledge({models}:{models:()=>void}){
    }catch{return}
    if(active&&++attempts<7)timer=setTimeout(update,18000)
   }
-  if(wikiRev)void update()
+  if(wikiRev||updated)void update()
   else if(active&&!file.wiki?.card?.digest)timer=setTimeout(update,15500)
   return ()=>{live=false;clearTimeout(timer)}
- },[file?.id,file?.version,!!draft,plugins.agent,list?.autoFolder,list?.cardCount,list?.needReading,wikiRev])
+ },[file?.id,file?.version,!!draft,plugins.agent,list?.autoFolder,list?.cardCount,list?.needReading,list?.organizing,list?.nextAt,wikiRev])
  function begin(which:Draft['kind']='md'){
   if(busy||!guard.current())return
   first.current=false;close();fail('');chooseView('notes');create(true);edit(template(which,file,items));browse(false)
@@ -264,7 +274,7 @@ export default function Knowledge({models}:{models:()=>void}){
     {plugins.graph&&<button aria-pressed={view==='atlas'} aria-label="知识图谱" onClick={()=>switchView('atlas')}><Network size={17}/>知识图谱</button>}
    </div>
    {plugins.agent&&list&&<button type="button" aria-label="查看全文精读状态" className="kb-read-state" onClick={()=>showAgent()} title={list.notice||'查看全文精读设置'}>
-    <Sparkles size={14}/>{list.notice?'查看整理提示':list.autoFolder!=null?'自动精读已开':list.needReading?'全文精读':'知识 Agent'}{list.needReading>0&&!list.notice&&' · '+list.needReading+' 篇待处理'}
+    <Sparkles size={14}/>{list.notice?'查看整理提示':list.organizing?'后台整理中':list.scheduled?'每天 '+list.scheduled:list.autoFolder!=null?'自动精读已开':list.needReading?'全文精读':'知识 Agent'}{list.needReading>0&&!list.notice&&' · '+list.needReading+' 篇待处理'}
    </button>}
   </nav>
   {plugins.agent&&list?.notice&&<button className="kb-notice-line" onClick={()=>showAgent()}>{list.notice} <span>查看设置</span></button>}
@@ -352,9 +362,13 @@ export default function Knowledge({models}:{models:()=>void}){
     </Suspense>
    </section>
   </div>}
+  <GlobalSpirit models={models} modelRevision={modelRevision} open={open} changed={wikiChanged}
+   visit={target=>switchView(target==='cards'?'cards':'atlas')}/>
   <Suspense fallback={spinner}>
    {popup==='settings'&&<Settings plugins={plugins} guard={()=>file?.kind!=='canvas'||!!draft||guard.current()} update={p=>{configure(p);wikiChanged()}} close={close}/>}
-   {popup==='agent'&&plugins.agent&&<WikiAgent open={open} file={draft||view!=='notes'?null:file} initialOne={startOne} initialTopic={topic} changed={wikiChanged} close={()=>{close();wikiChanged()}} models={models}/>}
+   {popup==='agent'&&plugins.agent&&<WikiAgent modelRevision={modelRevision} open={open} file={draft||view!=='notes'?null:file}
+    initialOne={startOne} initialTopic={topic} changed={wikiChanged} close={()=>{close();wikiChanged()}} models={models}
+    visit={target=>{close();switchView(target==='cards'?'cards':'atlas')}}/>}
    {popup==='assistant'&&plugins.assistant&&<Assistant open={open} close={close} models={models}/>}
    {popup==='transfer'&&<Transfer file={file} changed={refresh} close={close}/>}
    {popup==='graph'&&file&&plugins.graph&&<Graph file={file} open={open} close={close}/>}

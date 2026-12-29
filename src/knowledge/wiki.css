@@ -1,6 +1,65 @@
 /* Only loaded when the account opens the curator or a compiled Markdown note. */
 .il .kb :is(.kw-panel,.kw-note){font-size:14px;line-height:1.6;overflow-wrap:anywhere;min-width:0}
 .kw-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.il .kb.kw-portal{width:100%;margin:0;min-width:0}
+.kw-quick{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;line-height:1.5}
+.kw-quick-head,.kw-quick-head strong,.kw-quick-state,.kw-quick-actions{display:flex;align-items:center;gap:5px;min-width:0}
+.kw-quick-head strong{flex:1;white-space:nowrap;font-size:14px;font-weight:600}
+.kw-quick-head strong svg{color:var(--sp-base)}
+.il .kw-quick-head .sp-action{color:var(--low)}
+.kw-quick-state{font-size:13px;color:var(--low);justify-content:space-between}
+.kw-quick-state span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kw-quick-state span+span{color:var(--kb-ai);white-space:nowrap}
+.kw-quick-reply:empty{display:none}
+.kw-quick-reply,.kw-quick-error{font-size:13px;overflow-wrap:anywhere;max-height:6.4em;overflow-y:auto;scrollbar-width:thin}
+.kw-quick-reply p+p{margin-top:5px}
+.il .kw-quick-error button{font-size:13px;color:var(--kb-ai);margin-left:6px}
+.kw-quick-actions{flex-wrap:wrap;gap:6px}
+.il .kb .kw-quick-actions button{font-size:13px;min-height:32px;padding:4px 10px;color:var(--ink);background:var(--kb-soft);border:1px solid var(--rule);border-radius:var(--curve,10px)}
+.il .kb .kw-quick-actions button:enabled:hover{background:var(--kb-ai-soft);color:var(--kb-ai);border-color:currentColor}
+.il .kb .kw-quick .kw-say{padding:5px 6px 5px 11px}
+.il .kb .kw-quick .kw-say button{width:32px;height:32px}
+@media(max-width:445px){
+ .kw-quick-head,.kw-quick-actions{gap:3px}
+ .il .kb .kw-quick-actions button{flex:1;white-space:nowrap;font-size:12px;padding:4px 2px}
+ .kw-quick-state{font-size:12px}
+}
+.kw-commands,.kw-chat,.kw-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.kw-commands .kw-home{display:grid;gap:5px}
+.kw-commands .kw-home .kw-meter{margin:4px 0}
+.kw-commands .kw-schedule,.kw-shortcuts>div,.kw-suggest,.kw-triggers,.kw-say{display:flex;align-items:center;gap:7px}
+.kw-commands .kw-chat{gap:7px;padding:4px 4px 2px}
+.il .kw-chat p{margin:0;max-width:92%;line-height:1.8}
+.il .kw-chat .kw-user{justify-self:end;padding:6px 13px;border-radius:var(--kb-radius);background:var(--kb-soft)}
+.kw-suggest,.kw-shortcuts>div{flex-wrap:wrap}
+.kw-shortcuts>div{gap:16px}
+.il .kb .kw-suggest button,.il .kb .kw-triggers button{padding:7px 11px;border:1px solid var(--rule);font-size:13px;border-radius:var(--curve,10px);color:var(--low);justify-content:center}
+.il .kb .kw-suggest button:hover,.il .kb .kw-triggers button[aria-pressed=true]{color:var(--kb-ai);border-color:currentColor;background:var(--kb-ai-soft)}
+.il .kb .kw-triggers button{flex:1;font-size:14px;padding:8px 4px}
+.il .kb .kw-plan .kw-fields>label{flex:1;min-width:0}
+.il .kb .kw-plan .kw-fields select{min-width:0;font-size:13px;padding:0 5px}
+.il .kb .kw-say{border:1px solid color-mix(in srgb,var(--kb-ai) 27%,var(--rule));border-radius:var(--kb-radius);padding:7px 9px 7px 15px;background:var(--shade)}
+.il .kb .kw-say:focus-within{border-color:var(--kb-ai);box-shadow:0 0 0 3px var(--kb-ai-soft)}
+.il .kb .kw-say input{padding:0;flex:1;min-width:0;color:var(--ink);height:36px;font-size:15px}
+.il .kb .kw-say button{flex:none;display:grid;place-items:center;width:35px;height:35px;background:var(--kb-ai);border-radius:50%;color:var(--shade)}
+.il .kb .kw-say button:disabled{background:var(--low);opacity:.45}
+.kw-shortcuts{border-top:1px solid var(--rule);padding-top:12px}
+.kw-commands .kw-shortcuts .il-link{gap:5px;font-size:13px}
+@media(max-width:590px){
+ .il .kb .kw-plan .kw-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .il .kb .kw-plan .kw-fields>label{display:block}
+ .il .kb .kw-plan .kw-fields select{width:100%;margin-top:4px}
+ .kw-commands .kw-home .kb-row{gap:8px}
+ .kw-commands .kw-schedule{align-items:flex-start}
+ .kw-commands .kw-schedule svg{margin-top:3px}
+ .il .kb .kw-say input{font-size:16px}
+ .il .kb .kw-tabs .kb-pill{padding-inline:10px}
+}
+@media(max-width:370px){
+ .il .kb .kw-tabs .kb-pill{font-size:12px;padding-inline:5px}
+ .il .kb .kw-tabs nav{gap:1px}
+ .il .kb .kw-triggers button{font-size:13px}
+}
 .kw-panel :is(small,summary),.kw-note :is(small,summary){font-size:13px;color:var(--low)}
 .kw-panel summary,.kw-note summary{cursor:pointer}
 .kw-panel summary:hover,.kw-note summary:hover{color:var(--kb-ai)}

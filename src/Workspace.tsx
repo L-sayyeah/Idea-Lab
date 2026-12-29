@@ -23,8 +23,9 @@ import {Team,Join} from './Team'
 import {UsersRound} from 'lucide-react'
 import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
-import {LibrarySpirit} from './AgentSpirit'
+import {GlobalSpirit} from './GlobalSpirit'
 import {AgentInbox} from './AgentInbox'
+import {projectIdFromHash} from './spirit'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
 import type {Project} from './integration'
 import {projectLabel} from './automation'
@@ -221,8 +222,7 @@ function Details({ideas,idea,team,refresh,publicUrl,edit,update,busy,open,projec
 }
 
 function currentId() {
-  const route = window.location.hash.match(/^#idea\/(\d+)(?:\/(?:mine|agent|journal|tasks|development|readme))?(?:\/(?:chat|skills|reply))?$/)
-  return route ? Number(route[1]) : null
+  return projectIdFromHash(window.location.hash)
 }
 
 export default function Workspace(props: Props) {
@@ -269,7 +269,7 @@ export default function Workspace(props: Props) {
     if(location.hash==='#github')location.hash=previous?'idea/'+previous:'library'
   }
   const [ideas,setIdeas] = useState<Idea[] | null>(null)
-  const [id,setId] = useState<number | null>(null)
+  const [id,setId] = useState<number | null>(currentId)
   const [journal,setJournal]=useState(false)
   const [knowledge,setKnowledge]=useState(isKnowledge)
   const [filter,setFilter] = useState<Filter>('all')
@@ -423,7 +423,7 @@ export default function Workspace(props: Props) {
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
     {knowledge ? <Suspense fallback={<div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开知识库</div>}>
-       <Knowledge key={props.user.id} models={()=>configure(true)}/>
+       <Knowledge key={props.user.id} models={()=>configure(true)} modelRevision={modelRevision}/>
      </Suspense> :
       ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
       journal ? <main className="il-wrap journal-page"><Journal/></main> :
@@ -507,7 +507,8 @@ export default function Workspace(props: Props) {
           </div>}
         </section>
       </main>}
-    {ideas&&id===null&&<LibrarySpirit ideas={ideas}/>}
+    {id===null&&!knowledge&&<GlobalSpirit modelRevision={modelRevision} models={()=>configure(true)}
+     open={f=>{location.hash='knowledge/'+f.id}} visit={tab=>{location.hash='knowledge/'+tab}}/>}
     {preview!==null&&<AppearancePicker value={preview} preview={previewStyle} close={()=>previewStyle(null)}
       saved={value=>{setStyle(value);previewStyle(null);setFlash('已切换为'+styles[value].name+'风格')}}/>}
     {panel==='join'&&<Join close={closePanel} load={load}/>}
