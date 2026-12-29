@@ -24,6 +24,7 @@ import {UsersRound,Wallpaper,Monitor} from 'lucide-react'
 import {Journal} from './Journal'
 import {ProjectPages} from './ProjectPages'
 import {GlobalSpirit} from './GlobalSpirit'
+import {createPageSlot,useAgentPage} from './global/page'
 import {AgentInbox} from './AgentInbox'
 import {projectIdFromHash} from './spirit'
 import {PracticeAssistant,EvidenceList} from './PracticeAssistant'
@@ -239,7 +240,12 @@ export default function Workspace(props: Props) {
     present(null)
     void api<{pending:unknown[]}>('/api/team').then(x=>count(x.pending.length)).catch(()=>{})
   }
+  const [agentPage]=useState(createPageSlot)
   const [grid,layout]=useState(true)
+  function showLayout(show:boolean){
+    layout(show)
+    localStorage.setItem('idea-lab-layout-'+props.user.id,show?'grid':'list')
+  }
   const [style,setStyle]=useState<PageStyle>(props.user.style??'studio')
   const [preview,previewStyle]=useState<PageStyle|null>(null)
   const [cover,setCover]=useState<CoverChoice|null>(null)
@@ -417,6 +423,34 @@ export default function Workspace(props: Props) {
     (!term || [x.title,x.description,x.notebook,...x.tags,...x.experiments.flatMap(e => [e.method,e.result,e.next])]
       .join(' ').toLowerCase().includes(term))
   )
+  useAgentPage(agentPage,id===null&&!knowledge&&!journal?{
+    page:'library',query,filter,grid,loading:ideas===null&&!error,editing:busy||!!popup,error:ideas===null?error:'',
+    items:list.map(x=>({id:String(x.id),label:x.title,updated:x.updatedAt,mine:x.tasks?.mine,hint:x.archived?'归档':stages[x.stage]})),
+    describe(key){
+      const idea=list.find(i=>String(i.id)===key)
+      if(!idea)return
+      const stage=idea.archived?'归档':stages[idea.stage]
+      const tags=idea.tags.map(name=>'#'+name).join(' ')
+      const tasks=idea.tasks?'任务 '+idea.tasks.done+' / '+idea.tasks.total+'，分配给你的未完成任务 '+idea.tasks.mine+' 个。':''
+      return ['「'+idea.title+'」 · '+stage,idea.description.slice(0,380),tags,tasks].filter(Boolean).join('\n')
+    },
+    find(text,scope,display){
+      setQuery(text)
+      if(scope)setFilter(scope)
+      if(display!==undefined)showLayout(display)
+    },
+    open(key,section){
+      if(!list.some(i=>String(i.id)===key))return false
+      const tab=section==='note'?'':section|| (filter==='tasks'?'mine':'')
+      location.hash='idea/'+key+(tab?'/'+tab:'')
+      return true
+    },
+    draft(text){
+      if(capture.trim()&&text&&capture!==text)throw new Error('新建创意里还有未保存的内容，请先处理原草稿。')
+      if(text)setCapture(text)
+      quickAdd()
+    }
+  }:null)
   const empty = !ideas?.length && !term && filter === 'all'
   const editorProps = popup && {idea:popup.idea,close:() => setPopup(null),saved:received}
   return <AgentInbox key={props.user.id}><SceneWorkspace style={preview??style} project={selected?.id??null}
@@ -427,10 +461,10 @@ export default function Workspace(props: Props) {
         <button className="il-icon" aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button>}
     </div>}
     {knowledge ? <Suspense fallback={<div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开知识库</div>}>
-       <Knowledge key={props.user.id} models={()=>configure(true)} modelRevision={modelRevision}/>
+       <Knowledge key={props.user.id} agentPage={agentPage} models={()=>configure(true)} modelRevision={modelRevision}/>
      </Suspense> :
       ideas === null ? !error && <div className="il-empty" role="status"><LoaderCircle className="il-spin" size={22}/>正在打开创意库</div> :
-      journal ? <main className="il-wrap journal-page"><Journal/></main> :
+      journal ? <main className="il-wrap journal-page"><Journal agentPage={agentPage}/></main> :
       id !== null ? (selected ?
         <Details refresh={load} team={()=>present("team")} ideas={ideas} idea={selected} publicUrl={props.publicUrl} busy={busy} open={open} changed={refreshProjects} project={projects.find(p=>p.idea===selected.id)}
           models={()=>configure(true)} saved={received}
@@ -476,7 +510,7 @@ export default function Workspace(props: Props) {
                onClick={()=>previewStyle(style)}><Palette size={17}/><span>页面风格</span></button>
              <div className="switch-layout">
              {[true,false].map(show=><button key={String(show)} aria-label={show?'画廊视图':'列表视图'} title={show?'画廊视图':'列表视图'}
-              aria-pressed={grid===show} onClick={()=>{layout(show);localStorage.setItem('idea-lab-layout-'+props.user.id,show?'grid':'list')}}>
+              aria-pressed={grid===show} onClick={()=>showLayout(show)}>
               {show?<LayoutGrid size={16}/>:<List size={18}/>}</button>)}
              </div>
             </div>
@@ -511,8 +545,8 @@ export default function Workspace(props: Props) {
           </div>}
         </section>
       </main>}
-    {id===null&&!knowledge&&<GlobalSpirit modelRevision={modelRevision} models={()=>configure(true)}
-     open={f=>{location.hash='knowledge/'+f.id}} visit={tab=>{location.hash='knowledge/'+tab}}/>}
+    <GlobalSpirit active={id===null} slot={agentPage} modelRevision={modelRevision} models={()=>configure(true)}
+     appearance={value=>previewStyle(value??style)}/>
     {preview!==null&&<AppearancePicker value={preview} current={style} preview={previewStyle} close={()=>previewStyle(null)}
       saved={value=>{setStyle(value);previewStyle(null);setFlash('已切换为'+styles[value].name+'风格')}}/>}
     {panel==='join'&&<Join close={closePanel} load={load}/>}

@@ -11,7 +11,7 @@ import {describeScene, placements, type Scene, type SceneAction, type SceneLayou
 import "./scenes.css"
 
 const Controls = lazy(() => import("./SceneControls"))
-type Actions = {open: () => void, desktop: () => void, command: (raw: string) => boolean}
+type Actions = {scene: Scene, layout: SceneLayout, open: () => void, desktop: () => void, command: (raw: string) => boolean}
 const SceneContext = createContext<Actions | null>(null)
 export function useScenes() {
   const value = useContext(SceneContext)
@@ -128,7 +128,7 @@ export function SceneWorkspace({style,project,header,children}:Props) {
   const mode = failed ? "focus" : layout.mode
   const paint = layout.margins ? 0 : layout.transparency / 100
   const dark = scene.scene !== "pond"
-  return <SceneContext.Provider value={{open,desktop:enterDesktop,command}}>
+  return <SceneContext.Provider value={{open,desktop:enterDesktop,command,scene,layout}}>
     <div className="il" data-style={style} data-placement={mode} data-desktop={desktop || undefined}
       data-solid={paint===0 || undefined} data-scene={scene.scene} data-night={dark || undefined}
       style={{"--scene-tint":paint} as CSSProperties}>

@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,BookmarkPlus,BookOpenText,Check,ChevronDown,CircleCheck,Eye,Github,LockKeyhole,LoaderCircle,Pencil,Plus,Search,Trash2,UsersRound} from 'lucide-react'
 import {api} from './client'
+import {useAgentPage,type PageSlot} from './global/page'
 import {Markdown} from './Markdown'
 import {JournalInput,useJournalImages} from './JournalInput'
 import {Sheet,useTask} from './WorkspaceEditors'
@@ -14,8 +15,8 @@ import './journal.css'
 
 type Entry={credits?:Record<string,string>;automatic?:boolean;managed?:boolean;team?:boolean;id:number;at:string;body:string;version:number;author:string;idea:number|null;title:string|null;editable:boolean;removable:boolean}
 type Page={drafts:Daily[];entries:Entry[];more:boolean;recent?:JournalCommits;privateSync?:string;members?:JournalMember[]}
-type Context={scope?:Idea;changed?:()=>void;synced?:string}
-type Action={draft?:Daily;entry?:Entry;remove?:boolean;copy?:boolean}
+type Context={agentPage?:PageSlot;scope?:Idea;changed?:()=>void;synced?:string}
+type Action={seed?:string;draft?:Daily;entry?:Entry;remove?:boolean;copy?:boolean}
 const timeOf=(at:string)=>localMinute(new Date(at)).slice(11)
 const stamp=(at:string)=>localMinute(new Date(at)).replace('T',' ')
 function names(people:string[]){
@@ -75,14 +76,14 @@ function SaveToKnowledge({entry,close}:{entry:Entry;close:()=>void}){
  </Sheet>
 }
 
-function JournalEditor({scope,draft,entry,remove,close,done}:Context&Action&{close:()=>void;done:(message:string)=>void}){
+function JournalEditor({scope,draft,entry,seed,remove,close,done}:Context&Action&{close:()=>void;done:(message:string)=>void}){
  const task=useTask()
  const [at,setAt]=useState(()=>localMinute(draft?new Date(draft.at):entry?new Date(entry.at):new Date()))
  const idea=scope?.id??null
  const name=scope?'开发日志':'个人日志'
  const [share,setShare]=useState(!!entry?.team)
  const team=!!scope&&!draft&&(scope.access==='editor'||share)
- const initial=draft?.body||entry?.body||''
+ const initial=draft?.body||entry?.body||seed||''
  const [body,write]=useState(initial)
  const images=useJournalImages(body)
  const [preview,show]=useState(false)
@@ -152,10 +153,17 @@ function ReleaseLabels({body}:{body:string}){
  const versions=new Set([...body.matchAll(/^版本记录 · (v\d+\.\d+\.\d+)$/gm)].map(m=>m[1]))
  return <>{[...versions].map(v=><strong key={v} className="event-badge">{v}</strong>)}</>
 }
-function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>void;scoped:boolean}){
+function JournalCard({entry:e,edit,scoped,focus}:{entry:Entry;edit:(action:Action)=>void;scoped:boolean;focus?:{id:number}}){
  const [expanded,expand]=useState(false)
+ const card=useRef<HTMLLIElement>(null)
+ useEffect(()=>{
+  if(!focus)return
+  expand(true)
+  const frame=requestAnimationFrame(()=>card.current?.scrollIntoView({block:'center'}))
+  return ()=>cancelAnimationFrame(frame)
+ },[focus])
  const long=e.body.length>600||e.body.split('\n').length>12
- return <li className="journal-card">
+ return <li ref={card} className="journal-card" aria-current={focus?true:undefined}>
   <header>
    <time dateTime={e.at} title={stamp(e.at)}>{timeOf(e.at)}</time>
    {scoped&&<span className="journal-author">{e.automatic?'项目 Agent · ':''}{e.author} · {e.team?'项目共享':'仅自己'}</span>}
@@ -176,7 +184,8 @@ function JournalCard({entry:e,edit,scoped}:{entry:Entry;edit:(action:Action)=>vo
  </li>
 }
 
-export function Journal({scope,changed,synced}:Context){
+export function Journal({scope,changed,synced,agentPage}:Context){
+ const [focus,locate]=useState<{id:number}>()
  const [page,setPage]=useState<Page>()
  const [query,search]=useState('')
  const [counter,refresh]=useState(0)
@@ -205,6 +214,25 @@ export function Journal({scope,changed,synced}:Context){
    .catch(()=>{if(live)setPersonal(undefined)})
   return ()=>{live=false}
  },[key,scope?.id])
+ useAgentPage(agentPage,agentPage&&!scope?{
+  page:'journal',query,loading:busy,editing:!!editor,more:page?.more,error,
+  items:(entries||[]).map(e=>({id:String(e.id),label:e.body.trim().split('\n')[0].replace(/^#+\s*/,'').slice(0,70)||'日志',hint:stamp(e.at)})),
+  selected:focus?String(focus.id):undefined,
+  describe(key){
+   const entry=entries?.find(e=>String(e.id)===key)
+   if(!entry)return
+   const body=entry.body.trim()
+   return stamp(entry.at)+' · 日志原文'+(body.length>460?'节选':'')+'\n'+(body.length>460?body.slice(0,300)+'\n…\n'+body.slice(-150):body)
+  },
+  find(text){search(text);locate(undefined)},
+  open(key){
+   const entry=entries?.find(e=>String(e.id)===key)
+   if(!entry)return false
+   locate({id:entry.id})
+   return true
+  },
+  draft(seed){edit({seed})}
+ }:null)
  const term=query.trim()
  const feed=scope?'/api/journal?idea='+scope.id:'/api/journal?scope=personal'
  async function read(after?:Entry){
@@ -219,7 +247,7 @@ export function Journal({scope,changed,synced}:Context){
   finally{if(seq===request.current)loading(false)}
  }
  useEffect(()=>{
-  setPage(undefined);loading(true);warn('')
+  setPage(undefined);loading(true);warn('');locate(undefined)
   const timer=window.setTimeout(()=>void read(),term?220:0)
   return ()=>{window.clearTimeout(timer);request.current++}
  },[term,scope?.id,counter])
@@ -290,7 +318,7 @@ export function Journal({scope,changed,synced}:Context){
      {scope?.access!=='viewer'&&<button className="il-link" onClick={()=>edit({})}>开始记录 <ArrowUpRight size={15}/></button>}</>}
   </div>}
   {entries&&byDay(entries).map(([day,entries])=><section className="journal-day" key={day}>
-   <Day day={day}/><ol>{entries.map(entry=><JournalCard key={entry.id} entry={entry} edit={edit} scoped={!!scope}/>)}</ol>
+   <Day day={day}/><ol>{entries.map(entry=><JournalCard key={entry.id} entry={entry} edit={edit} scoped={!!scope} focus={focus?.id===entry.id?focus:undefined}/>)}</ol>
   </section>)}
   {busy?<div role="status" className="journal-loading"><LoaderCircle className="il-spin" size={18}/>读取日志…</div>:
    page?.more&&!error&&<button className="il-btn journal-more" onClick={()=>void read(page.entries.at(-1))}>更早的日志</button>}

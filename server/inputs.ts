@@ -20,6 +20,7 @@ const fields:Record<string,string>={
  '/api/ideas/:id/tasks/:id/verdict':'action version id opinion consent revision images',
  '/api/team':'action id code access days uses member username token github send repo enabled',
  '/api/journal':'body at idea team','/api/journal/:id':'body at idea version team','/api/journal/:id/delete':'confirmId version',
+ '/api/spirit/plan':'text context revision consent',
  '/api/ai':'revision consent text','/api/models/:op':'revision provider model base key',
  '/api/github/start':'','/api/github/finish':'state code','/api/github/installed':'','/api/github/disconnect':'',
  '/api/github/connect':'token username','/api/github/repos':'page','/api/github/link':'id name',
@@ -62,6 +63,10 @@ export function validateBody(path:string,data:unknown){
  const allowed=fields[route].split(' ').filter(Boolean)
  for(const [key,value] of Object.entries(data)){
   ensure(allowed.includes(key),'请求包含不允许的字段。')
+  if(route==='/api/spirit/plan'&&key==='context'){
+   ensure(plain(value),'页面信息格式不正确。')
+   continue
+  }
   if(route==='/api/scenes'&&(key==='layout'||key==='settings')){
    ensure(plain(value)||(key==='settings'&&value===null),'背景设置格式不正确。')
    continue

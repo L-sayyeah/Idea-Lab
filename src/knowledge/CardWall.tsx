@@ -4,9 +4,10 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,ChevronRight,FileText,Layers3
 import {Failure,Modal,request,message,type Navigate} from './common'
 import {titleOf,type FileRef,type Note} from './types'
 import type {AtlasCard,CardPage} from './atlasTypes'
+import {useAgentPage,type KnowledgeTools} from '../global/page'
 import './cards.css'
 
-type Props={open:Navigate;agent?:(()=>void);rev:number;graph?:(f:FileRef)=>void;target:FileRef|null;clear:()=>void;create:()=>void}
+type Props={actions:KnowledgeTools;open:Navigate;agent?:(()=>void);rev:number;graph?:(f:FileRef)=>void;target:FileRef|null;clear:()=>void;create:()=>void}
 const options=[['','全部'],['ai','AI 精读'],['local','原文摘录'],['legacy','旧版待精读']] as const
 type Origin=typeof options[number][0]
 const source=(c:AtlasCard)=>c.origin==='ai'?'AI 精读':c.origin==='legacy'?'原文 · 待升级':'原文摘录'
@@ -41,7 +42,7 @@ export function CardDetails({card,open,graph,close}:{card:AtlasCard;open:Navigat
   </section>
  </Modal>
 }
-export default function CardWall({target,clear,agent,open,graph,create,rev}:Props){
+export default function CardWall({actions,target,clear,agent,open,graph,create,rev}:Props){
  const [query,search]=useState(''),[origin,pick]=useState<Origin>(''),[page,turn]=useState(0)
  const [result,set]=useState<CardPage|null>(null),[error,fail]=useState(''),[busy,wait]=useState(true)
  const [detail,inspect]=useState<AtlasCard|null>(null)
@@ -62,6 +63,22 @@ export default function CardWall({target,clear,agent,open,graph,create,rev}:Prop
  },[query,page,origin,rev,target?.id])
  function reset(){turn(0);pick('');search('');clear()}
  const cards=result?.items||[]
+ useAgentPage(actions.slot,{
+  page:'cards',query,loading:busy,editing:!!detail,error,more:result?.more,
+  file:target,knowledge:actions,
+  items:cards.map(c=>({id:c.key,label:c.title,hint:titleOf(c.file.path)})),
+  describe(key){
+   const card=cards.find(c=>c.key===key)
+   return card&&[card.title,card.point,titleOf(card.file.path)+' · 第 '+card.line+' 行'].join('\n')
+  },
+  find(text){search(text);turn(0)},
+  open(id){
+   const card=cards.find(c=>c.key===id)
+   if(!card)return false
+   inspect(card)
+   return true
+  }
+ })
  const narrowed=!!origin||!!query||!!target
  return <section className="kc-wall" aria-label="知识卡片列表">
   <header className="kb-row kc-top">

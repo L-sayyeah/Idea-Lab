@@ -5,9 +5,10 @@ import {Failure,request,message,type Navigate} from './common'
 import type {FileRef} from './types'
 import type {Atlas,AtlasCard,AtlasEdge,AtlasNode,EdgeKind} from './atlasTypes'
 import {arrange,clamp,labelFor,labelWidth,type Point} from './graphLayout'
+import {useAgentPage,type KnowledgeTools} from '../global/page'
 import './atlas.css'
 
-type Props={focus:string;open:Navigate;cards:(f:FileRef)=>void;rev:number;reload:()=>void;create:()=>void}
+type Props={actions:KnowledgeTools;focus:string;open:Navigate;cards:(f:FileRef)=>void;rev:number;reload:()=>void;create:()=>void}
 type Picked={id:string;edge?:AtlasEdge}
 const CardDetails=lazy(()=>import('./CardWall').then(m=>({default:m.CardDetails})))
 const filters:[EdgeKind,string][]=[['manual','手写链接'],['ai','AI 关联'],['local','自动匹配'],['topic','主题与标签'],['card','卡片要点']]
@@ -169,7 +170,7 @@ function Inspector({node,all,edges,chosen,choose,open,cards,expand,inspect}:{nod
  </section>
 }
 
-export default function AtlasView({focus,open,cards,rev,reload,create}:Props){
+export default function AtlasView({actions,focus,open,cards,rev,reload,create}:Props){
  const [data,set]=useState<Atlas|null>(null),[error,fail]=useState(''),[busy,wait]=useState(true)
  const [detail,inspect]=useState<AtlasCard|null>(null)
  const [chosen,choose]=useState<Picked>({id:focus}),[center,pin]=useState(focus),[q,query]=useState('')
@@ -194,6 +195,21 @@ export default function AtlasView({focus,open,cards,rev,reload,create}:Props){
   return (data?.nodes||[]).filter(n=>n.type==='note'?isolated||linked.has(n.id):linked.has(n.id))
  },[data,hidden,isolated,edges])
  const node=nodes.find(f=>f.id===chosen.id)||nodes.find(f=>f.type==='note')||nodes[0]
+ useAgentPage(actions.slot,{
+  page:'graph',query:q,loading:busy,editing:!!detail,error,more:data?.more,selected:node?.id,
+  file:node?.type==='note'?shortFile(node):node?.card?.file,knowledge:actions,
+  items:nodes.map(n=>({id:n.id,label:n.name,hint:n.type==='topic'?'主题':n.type==='note'?'笔记':'卡片'})),
+  describe(key){
+   const picked=nodes.find(c=>c.id===key)
+   return picked&&[picked.name,picked.summary,'相邻节点 '+edges.filter(e=>e.a===key||e.b===key).length+' 个'].filter(Boolean).join('\n')
+  },
+  find(text){query(text);turn(0)},
+  open(id){
+   if(!nodes.some(n=>n.id===id))return false
+   choose({id})
+   return true
+  }
+ })
  const cardCount=nodes.filter(n=>n.type==='card').length
  const hasCards=data?.nodes.some(n=>n.type==='card')
  function local(id:string){pin(id);query('');turn(0);all(true);hide(k=>k.filter(x=>x!=='card'));choose({id})}

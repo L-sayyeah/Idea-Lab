@@ -1,13 +1,16 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,Download,Folder,LoaderCircle,Pause,Play,RefreshCw,Sparkles} from 'lucide-react'
-import {downloadVault} from '../client'
+import {api,downloadVault} from '../client'
+import {decide,execute,hint} from '../global/actions'
+import {activeChoices,remember,selectedModel,type SpiritSession,type Controls} from '../global/session'
+import type {Preferences} from '../models'
 import {useScenes} from '../scenes/SceneWorkspace'
 import {providers,localProvider} from '../models'
 import {Modal,request,message,Failure,type Navigate} from './common'
 import {titleOf,type Note} from './types'
 import type {Trigger,WikiStatus,WikiReply} from './wikiTypes'
-import {WikiCommands,SpiritCommands,beijing,planLabel,type Turn,type CommandDraft} from './WikiCommands'
+import {WikiCommands,SpiritCommands,StandaloneCommands,beijing,planLabel,type Turn} from './WikiCommands'
 import type {RunResult} from './atlasTypes'
 import {Health,Runs,TopicView} from './WikiViews'
 import './knowledge.css'
@@ -24,21 +27,36 @@ const skillJobs:Record<string,string>={
 type Tab=typeof tabs[number]
 type Mode='auto'|'batch'|'one'
 type Props={file:Note|null;initialOne:boolean;initialTopic:string;open:Navigate;close:()=>void;changed:()=>void;models:()=>void;
- spirit?:CommandDraft;modelRevision:number;visit:(page:'cards'|'graph')=>void}
+ spirit?:SpiritSession;modelRevision:number;visit:(page:'cards'|'graph')=>void}
 const normalized=(s:string)=>s.trim().replace(/\/+$/,'')
 export default function WikiAgent({file,initialTopic,initialOne,open,close,changed,models,spirit,modelRevision,visit}:Props){
  const commands=!!spirit
  const scenes=useScenes()
  const [expanded,expand]=useState(false)
  const [tab,choose]=useState<Tab>(commands?'指令':initialTopic?'主题':'整理')
- const [turn,reply]=useState<Turn>()
+ const [localReply,showReply]=useState<Turn>()
+ const turn=spirit?spirit.thread.turns.at(-1):localReply
+ const [modelsOnly,getModels]=useState<Preferences>()
+ const attached=useRef(true)
+ useLayoutEffect(()=>{attached.current=true;return ()=>{attached.current=false}},[])
+ function reply(t:Turn){
+  if(spirit)remember(spirit,{...t,op:'wiki'})
+  else showReply(t)
+ }
  const [trigger,triggerOn]=useState<Trigger>('daily'),[time,setTime]=useState('21:00')
  const [newOnly,onlyNew]=useState(true),[start,immediate]=useState(false)
  const [state,set]=useState<WikiStatus|null>(null),[mode,select]=useState<Mode>(initialOne?'one':'auto')
  const stopping=useRef(false)
  const [reading,progress]=useState('')
  useEffect(()=>()=>{stopping.current=true},[])
- const [error,fail]=useState(''),[info,notify]=useState(''),[busy,wait]=useState('')
+ const [error,fail]=useState(''),[info,notify]=useState(''),[processing,wait]=useState('')
+ const [executing,say]=useState('')
+ const busy=processing||executing
+ const loadingStatus=useRef<Promise<WikiStatus>|null>(null)
+ function initialStatus(){
+  if(!loadingStatus.current)loadingStatus.current=request<WikiStatus>('wiki-status',{}).finally(()=>{loadingStatus.current=null})
+  return loadingStatus.current
+ }
  const [folder,changeFolder]=useState(''),[cap,setCap]=useState(3),[focus,edit]=useState('')
  const [consent,agree]=useState(false),[shown,preview]=useState<string|null>(null),[tick,retry]=useState(0)
  const ready=useRef(false),order=useRef(0)
@@ -51,6 +69,13 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
  const prefs=state?.preferences,provider=prefs?.active
  const model=prefs?.items.find(p=>p.provider===provider)
  const configured=!!model&&!!provider&&!prefs?.legacy
+ const controls:Controls|undefined=spirit&&{...spirit,models,preferences:prefs||modelsOnly}
+ useEffect(()=>{
+  if(!commands||prefs||!error)return
+  let live=true
+  api<Preferences>('/api/models').then(data=>{if(live)getModels(data)}).catch(()=>{})
+  return ()=>{live=false}
+ },[commands,!!prefs,error,modelRevision])
  const synced=!!state&&shown===prefix
  const pending=!!busy||!!state?.busy
  const canRun=configured&&synced&&consent&&!busy&&!!prefs&&prefs.limit>0&&
@@ -81,9 +106,9 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
   let active=true,timer:ReturnType<typeof setTimeout>
   const ticket=++order.current
   const read=async()=>{
-   if(busy||!active||order.current!==ticket)return
+   if(processing||!active||order.current!==ticket)return
    try{
-    const data=await request<WikiStatus>('wiki-status',ready.current?{folder:prefix,newOnly:mode==='auto'&&newOnly}:{})
+    const data=await (ready.current?request<WikiStatus>('wiki-status',{folder:prefix,newOnly:mode==='auto'&&newOnly}):initialStatus())
     if(!active||order.current!==ticket)return
     if(state&&(data.config.stamp!==state.config.stamp||state.preferences.revision!==data.preferences.revision))agree(false)
     preview(ready.current?prefix:data.config.folder);install(data)
@@ -92,9 +117,9 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
     else if(next)timer=setTimeout(read,Math.max(4000,Date.parse(next)-Date.now()+1200))
    }catch(e){if(active&&order.current===ticket)fail(message(e))}
   }
-  if(!busy)timer=setTimeout(read,ready.current?220:0)
+  if(!processing)timer=setTimeout(read,ready.current?220:0)
   return ()=>{active=false;clearTimeout(timer)}
- },[prefix,tick,busy,newOnly,mode,modelRevision])
+ },[prefix,tick,processing,newOnly,mode,modelRevision])
  useEffect(()=>{if(!one&&mode==='one')select('batch')},[one,mode])
  async function operate(label:string,action:()=>Promise<void>){
   if(busy)return
@@ -111,14 +136,69 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
   reset();choose('整理');select('auto')
   if(state)restore(state)
  }
- async function ask(text:string){
-  if(spirit&&!busy&&scenes.command(text)){close();return}
-  if(!state&&spirit){spirit.write(text);return}
-  if(!state||busy)return
-  reply({text,reply:'正在检查你的知识库…'})
+ async function ask(text:string,forceModel=false){
+  if(busy)return
+  if(!controls)return askWiki(text)
+  const live=()=>attached.current
+  const service={session:{...controls},scenes,live,progress:say}
+  say('正在处理…')
+  let refreshModel=false
+  try{
+   if(controls.revision&&!controls.preferences){
+    service.session.preferences=await api<Preferences>('/api/models')
+    if(!live())return
+   }
+   const {p,plan,model,enabled}=await decide(text,service,forceModel)
+   refreshModel=model
+   if(!live())return
+   if(!plan){
+    const offer=selectedModel(controls.preferences)?'可以开启模型理解后再试。':'可以配置模型来理解更复杂的问题。'
+    remember(controls,{text,op:'reply',reply:'我还不确定你想做什么。'+hint(p.page)+' '+offer,retry:true},activeChoices(controls))
+    return
+   }
+   if(plan.op==='clearChat'){
+    controls.update({turns:[]});controls.write('');controls.allow('');return
+   }
+   if(plan.op==='wiki'||plan.op==='wikiOne'||plan.op==='tool'&&['progress','wikiSettings'].includes(plan.name)){
+    if(!state&&error)throw new Error(error)
+    const status=state||await initialStatus()
+    if(!live())return
+    if(!state){install(status);preview(status.config.folder)}
+    if(plan.op==='wiki'||plan.op==='tool'&&plan.name==='progress'){
+     const command=plan.op==='wiki'?plan.command:'查看进度'
+     if(command.length>200)throw new Error('整理指令请控制在 200 字以内。')
+     await askWiki(command,text,status)
+     return
+    }
+    if(plan.op==='wikiOne'&&!one)throw new Error('请先打开授权目录内的一篇可整理的 Markdown 笔记。')
+    setup()
+    if(plan.op==='wikiOne')select('one')
+    remember(controls,{op:plan.op,text,reply:plan.op==='wikiOne'?'已选中当前笔记，请确认精读范围。':'已打开知识库整理设置。'})
+    return
+   }
+   const result=await execute(plan,service,p,model)
+   if(!live())return
+   const query=plan.op==='find'?plan.query:plan.op==='tool'&&plan.name==='clearSearch'?'':undefined
+   remember(controls,{op:plan.op,text,reply:result.reply,model,share:enabled?controls.revision:undefined,query},result.choices,result.back)
+   if(result.close)close()
+  }catch(e){
+   if(live())remember(controls,{op:'reply',text,reply:message(e)},activeChoices(controls))
+  }finally{
+   if(live()){
+    say('')
+    if(refreshModel){
+     if(state)retry(n=>n+1)
+     else api<Preferences>('/api/models').then(getModels).catch(()=>{})
+    }
+   }
+  }
+ }
+ async function askWiki(command:string,text=command,status=state){
+  if(!status||busy)return
+  if(!spirit)reply({text,reply:'正在检查你的知识库…'})
   await operate('正在处理指令',async()=>{
    try{
-    const result=await request<WikiReply>('wiki-command',{text,stamp:state.config.stamp})
+    const result=await request<WikiReply>('wiki-command',{text:command,stamp:status.config.stamp})
     const data=result.state
     install(data);restore(data);preview(data.config.folder)
     reply({text,reply:result.message})
@@ -179,7 +259,7 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
   void operate('正在撤销',async()=>{install(await request<WikiStatus>('wiki-undo',{id}));select('auto');notify('已撤销这批整理。')})
  }
  const download=()=>operate('正在导出',()=>downloadVault(undefined,true))
- if(spirit&&tab==='指令'&&!expanded)return <SpiritCommands state={state} busy={busy} ask={ask} turn={turn} spirit={spirit}
+ if(controls&&tab==='指令'&&!expanded)return <SpiritCommands state={state} busy={busy} ask={ask} turn={turn} spirit={controls}
   close={close} setup={setup} error={error} retry={()=>{reset();retry(n=>n+1)}} expand={()=>expand(true)}
   daily={()=>{setup();triggerOn('daily');if(!state?.config.auto||state.config.trigger!=='daily')onlyNew(true)}}/>
  function dismiss(){
@@ -203,7 +283,8 @@ export default function WikiAgent({file,initialTopic,initialOne,open,close,chang
    </div>}
    {state?.notice&&!info&&<p className="kw-notice" role="status">{state.notice}</p>}
    {!state&&!error&&<p className="kb-loading"><LoaderCircle size={17} className="il-spin"/>正在读取你的知识库…</p>}
-   {state&&tab==='指令'&&<WikiCommands state={state} busy={busy} turn={turn} ask={ask} setup={setup} visit={visit} spirit={spirit}/>}
+   {!state&&error&&controls&&tab==='指令'&&<StandaloneCommands spirit={controls} ask={ask} busy={busy}/>}
+   {state&&tab==='指令'&&<WikiCommands state={state} busy={busy} turn={turn} ask={ask} setup={setup} visit={visit} spirit={controls}/>}
    {state&&tab==='整理'&&<>
     <section className="kw-progress">
      <div className="kb-row"><strong><Sparkles size={17}/>{state.busy?'正在分析笔记':state.granted?planLabel(state.config):'让笔记自动建立联系'}</strong>

@@ -4,7 +4,7 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,ArrowRightLeft,BookOpen,Bot,ChevronDow
  FilePlus2,FileText,GitFork,LayoutDashboard,Layers3,Network,LoaderCircle,LockKeyhole,Pencil,Plug,RefreshCw,Search,
  Sparkles,Table2,Trash2,Upload,X} from 'lucide-react'
 import {DocumentImage} from '../DocumentImage'
-import {GlobalSpirit} from '../GlobalSpirit'
+import {useAgentPage,type PageSlot,type KnowledgeTools} from '../global/page'
 import {defaultPlugins,mediaURL,titleOf,type FileKind,type FileRef,type Note,type Page,type Plugins} from './types'
 import {Failure,Icon,Modal,Size,dateLabel,kindLabels,message,request} from './common'
 import {Related,Reading,showHeading} from './NoteBody'
@@ -53,7 +53,7 @@ function Welcome({create,upload}:{create:()=>void;upload:()=>void}){
  </div>
 }
 
-export default function Knowledge({models,modelRevision}:{models:()=>void;modelRevision:number}){
+export default function Knowledge({models,modelRevision,agentPage}:{models:()=>void;modelRevision:number;agentPage:PageSlot}){
  const [query,type]=useState(''),[kind,filter]=useState<FileKind|''>(''),[page,turn]=useState(0)
  const [list,show]=useState<Page|null>(null),[rev,bump]=useState(0),[loading,load]=useState(true)
  const [file,select]=useState<Note|null>(null),[previous,remember]=useState<FileRef[]>([])
@@ -130,24 +130,31 @@ export default function Knowledge({models,modelRevision}:{models:()=>void;modelR
   else if(active&&!file.wiki?.card?.digest)timer=setTimeout(update,15500)
   return ()=>{live=false;clearTimeout(timer)}
  },[file?.id,file?.version,!!draft,plugins.agent,list?.autoFolder,list?.cardCount,list?.needReading,list?.organizing,list?.nextAt,wikiRev])
- function begin(which:Draft['kind']='md'){
+ function begin(which:Draft['kind']='md',seed=''){
   if(busy||!guard.current())return
-  first.current=false;close();fail('');chooseView('notes');create(true);edit(template(which,file,items));browse(false)
+  first.current=false;close();fail('');chooseView('notes');create(true)
+  const content=template(which,file,items)
+  if(seed&&which==='md'){
+   content.body=seed
+   content.name=seed.split('\n')[0].replace(/^#+\s*/,'').replace(/[\\/:*?"<>|]/g,' ').trim().slice(0,60)
+  }
+  edit(content);browse(false)
  }
  async function open(ref:Pick<FileRef,'id'>&{heading?:string},linked:boolean|'back'=true){
-  if(!guard.current())return
+  if(!guard.current())return false
   first.current=false
   const order=++sequence.current
   close();chooseView('notes');wait(true);fail('')
   try{
    const next=await request<Note>('open',{id:ref.id})
-   if(sequence.current!==order)return
+   if(sequence.current!==order)return false
    if(linked==='back')remember(stack=>stack.slice(0,-1))
    else if(linked&&file&&file.id!==next.id)remember(stack=>[...stack,{id:file.id,kind:file.kind,path:file.path}].slice(-18))
    else if(!linked)remember([])
    heading.current=ref.heading||''
    edit(null);select(next);browse(false)
-  }catch(e){if(order===sequence.current)fail(message(e))}
+   return true
+  }catch(e){if(order===sequence.current)fail(message(e));return false}
   finally{if(order===sequence.current)wait(false)}
  }
  function back(){
@@ -249,6 +256,18 @@ export default function Knowledge({models,modelRevision}:{models:()=>void;modelR
   const timer=setTimeout(()=>flash(''),2700)
   return ()=>clearTimeout(timer)
  },[alert])
+ const actions:KnowledgeTools={
+  slot:agentPage,plugins,open,changed:wikiChanged,
+  visit(next,target){switchView(next==='graph'?'atlas':next,target)}
+ }
+ useAgentPage(agentPage,view==='notes'?{
+  page:'notes',query,loading:loading||busy,editing:!!draft||!!popup,error:listError,more:list?.more,
+  selected:file?.id,file:draft?null:file,note:draft?null:file,knowledge:actions,
+  items:items.map(item=>({id:item.id,label:titleOf(item.path),hint:item.path})),
+  find(text){first.current=false;type(text);filter('');turn(0);browse(true)},
+  draft(text){begin('md',text)},
+  open:id=>open({id})
+ }:null)
  const mode=file?.kind
  return <main className="kb">
   <div className="kb-row kb-heading">
@@ -280,9 +299,9 @@ export default function Knowledge({models,modelRevision}:{models:()=>void;modelR
   {plugins.agent&&list?.notice&&<button className="kb-notice-line" onClick={()=>showAgent()}>{list.notice} <span>查看设置</span></button>}
   {alert&&<div className="kb-toast" role="status">{alert}</div>}
   {view!=='notes'?<Suspense fallback={spinner}>
-   {view==='cards'?<CardWall target={inFile} clear={()=>scope(null)} graph={plugins.graph?f=>switchView('atlas',f):undefined}
+   {view==='cards'?<CardWall actions={actions} target={inFile} clear={()=>scope(null)} graph={plugins.graph?f=>switchView('atlas',f):undefined}
     open={f=>void open(f,false)} agent={plugins.agent?()=>showAgent():undefined} rev={rev} create={()=>begin()}/>:
-    plugins.graph&&<AtlasView focus={focus} open={f=>void open(f,false)} cards={f=>switchView('cards',f)}
+    plugins.graph&&<AtlasView actions={actions} focus={focus} open={f=>void open(f,false)} cards={f=>switchView('cards',f)}
      rev={rev} reload={reload} create={()=>begin()}/>}
   </Suspense>:<div className="kb-work" data-view={browsing?'browse':'reader'} data-empty={empty&&!draft&&!file?'yes':'no'}>
    <aside className="kb-library" aria-label="个人文件">
@@ -362,8 +381,6 @@ export default function Knowledge({models,modelRevision}:{models:()=>void;modelR
     </Suspense>
    </section>
   </div>}
-  <GlobalSpirit models={models} modelRevision={modelRevision} open={open} changed={wikiChanged}
-   visit={target=>switchView(target==='cards'?'cards':'atlas')}/>
   <Suspense fallback={spinner}>
    {popup==='settings'&&<Settings plugins={plugins} guard={()=>file?.kind!=='canvas'||!!draft||guard.current()} update={p=>{configure(p);wikiChanged()}} close={close}/>}
    {popup==='agent'&&plugins.agent&&<WikiAgent modelRevision={modelRevision} open={open} file={draft||view!=='notes'?null:file}

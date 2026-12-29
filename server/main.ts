@@ -99,7 +99,7 @@ async function parse(req:IncomingMessage,path:string){
  const multipart=upload||journalForm||path.endsWith('/experiments')||path.endsWith('/deliveries')
  ensure(multipart?type.startsWith('multipart/form-data;'):type.split(';',1)[0].trim()==='application/json','请求格式有误。',415)
  const mb=1024*1024
- const max=path==='/api/scenes'?8192:path==='/api/register/code'||path.startsWith('/api/password/')?4096:
+ const max=path==='/api/spirit/plan'?36*1024:path==='/api/scenes'?8192:path==='/api/register/code'||path.startsWith('/api/password/')?4096:
   journalForm?imageBatchLimit+mb:upload?11*mb:path.endsWith('/deliveries')?101*mb:multipart?301*mb:512*1024
  const chunks:Buffer[]=[]
  let size=0
@@ -308,6 +308,13 @@ async function serve(req:IncomingMessage,res:ServerResponse,fromLan:boolean){
   ensure(req.method==='POST'&&req.headers.origin==='http://'+host,'请求来源不匹配。',403)
   const data=await body()
   return json(res,deliveries[3]==='deliveries'?await deliver(user.id,idea,task,data):await review(user.id,idea,task,data))
+ }
+ if(path==='/api/spirit/plan'){
+  ensure(user&&s,'请先登录。',401)
+  ensure(req.method==='POST'&&req.headers.origin===origin,'请求来源不匹配。',403)
+  const data=await body()
+  const {planGlobal}=await import('./globalAgent.ts')
+  return json(res,await planGlobal(user.id,data,()=>sessions.get(key)===s&&s.expires>Date.now()))
  }
  if(path==='/api/ai'||path.startsWith('/api/models')){
   ensure(user,'请先登录。',401)

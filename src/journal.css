@@ -42,6 +42,8 @@
  .il .journal-commits li{grid-template-columns:7em minmax(0,1fr);column-gap:8px}
  .journal-commits li a{grid-column:1/-1}
 }
+
+.journal-card[aria-current=true]{outline:2px solid var(--accent,#40766b);outline-offset:3px;scroll-margin-block:7rem}
 .journal-empty,.journal-loading{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--low);font-size:14px;text-align:center}
 .journal-loading{min-height:96px}
 .il .journal-empty{border:1px dashed #dcdcd6;border-radius:16px;padding:clamp(48px,9vw,100px) 24px;background:#ffffff82;flex-direction:column}
